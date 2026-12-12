@@ -43,7 +43,6 @@
             branch.sort = "-committerdate";
             core.excludesFile =
               import ./_ignore.nix |> lib.concatStringsSep "\n" |> pkgs.writeText ".gitignore";
-            core.fsmonitor = true;
             core.untrackedCache = true;
             diff.algorithm = "histogram";
             diff.colorMoved = "default";
