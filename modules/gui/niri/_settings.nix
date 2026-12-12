@@ -6,6 +6,7 @@
         model = "";
         rules = "";
         variant = "";
+        options = "caps:escape";
       };
 
       repeat-delay = 600;
