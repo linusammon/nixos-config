@@ -9,10 +9,7 @@
     lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
       system:
       f (
-        import inputs.nixpkgs {
-          inherit system;
-          config.allowUnfree = true;
-        }
+        import inputs.nixpkgs { inherit system; }
       )
     );
 
