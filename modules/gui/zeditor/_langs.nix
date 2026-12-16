@@ -173,6 +173,8 @@ in
       arguments = [ "--stdio" ];
     };
 
+    package-version-server.binary.path = "package-version-server";
+
     emmet-language-server.binary = {
       path = "emmet-language-server";
       arguments = [ "--stdio" ];
