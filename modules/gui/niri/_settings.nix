@@ -3,15 +3,8 @@
     keyboard = {
       xkb = {
         layout = "de";
-        model = "";
-        rules = "";
-        variant = "";
         options = "caps:escape";
       };
-
-      repeat-delay = 600;
-      repeat-rate = 25;
-      track-layout = "global";
     };
 
     touchpad = {
@@ -20,7 +13,6 @@
     };
 
     mouse = {
-      accel-speed = 0;
       accel-profile = "flat";
     };
 
@@ -130,7 +122,6 @@
 
     tab-indicator.off = _: { };
     focus-ring.off = _: { };
-    border.off = _: { };
   };
 
   animations.slowdown = 0.5;
