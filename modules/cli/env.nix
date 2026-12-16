@@ -22,6 +22,10 @@
               return 1
             end
             printf '%s\n' 'eval "$(devenv direnvrc)"' "use devenv --from path:${envs}/$argv[2]" > .envrc
+            and direnv allow
+          else if test "$argv[1]" = init; and test (count $argv) -eq 1
+            command devenv init --include-envrc
+            and direnv allow
           else
             command devenv $argv
           end
