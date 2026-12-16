@@ -115,18 +115,6 @@ in
       language_servers = [ "marksman" ];
     };
 
-    TOML = {
-      language_servers = [ "taplo" ];
-    };
-
-    YAML = {
-      language_servers = [ "yaml-language-server" ];
-    };
-
-    Rust = {
-      language_servers = [ "rust-analyzer" ];
-    };
-
     CSharp = {
       formatter.external = {
         command = "csharpier";
@@ -167,9 +155,6 @@ in
       arguments = [ "server" ];
     };
 
-    nil.binary.path = "nil";
-    nixd.binary.path = "nixd";
-
     typescript-language-server = {
       binary = {
         path = "typescript-language-server";
@@ -200,14 +185,11 @@ in
       scss.lint.unknownAtRules = "ignore";
     };
 
-    rust-analyzer = {
-      binary.path = "rust-analyzer";
-      initialization_options = {
-        check.command = "clippy";
-        cargo.features = "all";
-        procMacro.enable = true;
-        lens.enable = false;
-      };
+    rust-analyzer.initialization_options = {
+      check.command = "clippy";
+      cargo.features = "all";
+      procMacro.enable = true;
+      lens.enable = false;
     };
 
     roslyn.binary = {
@@ -217,9 +199,6 @@ in
         "--autoLoadProjects"
       ];
     };
-
-    taplo.binary.path = "taplo";
-    marksman.binary.path = "marksman";
   };
 
   dap.netcoredbg.binary = "netcoredbg";
