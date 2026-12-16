@@ -93,7 +93,6 @@
   toolbar = {
     breadcrumbs = false;
     quick_actions = false;
-    selections_menu = true;
   };
   vertical_scroll_margin = 5.0;
   window_decorations = "server";
