@@ -1,10 +1,8 @@
 let
   prettier = parser: {
     external = {
-      command = "npx";
+      command = "prettier-project";
       arguments = [
-        "--no-install"
-        "prettier"
         "--parser"
         parser
       ];

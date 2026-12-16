@@ -41,9 +41,23 @@
     { pkgs, lib, ... }:
     let
       pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.zeditor;
+
+      prettier-project = pkgs.writeShellScriptBin "prettier-project" ''
+        dir=$PWD
+        while [ "$dir" != / ]; do
+          if [ -x "$dir/node_modules/.bin/prettier" ]; then
+            exec "$dir/node_modules/.bin/prettier" "$@"
+          fi
+          dir=$(dirname "$dir")
+        done
+        exec prettier "$@"
+      '';
     in
     {
-      environment.systemPackages = [ pkg ];
+      environment.systemPackages = [
+        pkg
+        prettier-project
+      ];
 
       custom.keybinds."Mod+Shift+E".spawn = lib.getExe pkg;
 
