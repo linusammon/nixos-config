@@ -1,19 +1,11 @@
 { colors }: {
-  window_padding_width = 0;
   hide_window_decorations = "yes";
-  confirm_os_window_close = 0;
 
   enabled_layouts = "splits,stack";
   window_border_width = "1px";
-  draw_minimal_borders = "yes";
-  window_margin_width = 0;
-  single_window_margin_width = -1;
-  inactive_text_alpha = 1;
   scrollback_lines = 50000;
   allow_remote_control = "socket-only";
   listen_on = "unix:@kitty-{kitty_pid}";
-  clipboard_control = "write-clipboard write-primary read-clipboard-ask read-primary-ask";
-  shell_integration = "enabled";
 
   tab_bar_edge = "top";
   tab_bar_style = "separator";
