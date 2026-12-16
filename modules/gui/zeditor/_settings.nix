@@ -10,6 +10,13 @@
     dock = "right";
     threads_sidebar.position = "right";
   };
+  agent_servers = {
+    OpenCode = {
+      type = "custom";
+      command = "opencode";
+      args = ["acp"];
+    };
+  };
   auto_update = false;
   base_keymap = "VSCode";
   collaboration_panel = {
