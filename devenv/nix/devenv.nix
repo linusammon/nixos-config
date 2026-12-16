@@ -1,10 +1,12 @@
 { pkgs, ... }:
 {
+  imports = [ ../base/devenv.nix ];
+
   packages = with pkgs; [
-    nixd
-    nil
-    nixfmt
     deadnix
+    nil
+    nixd
+    nixfmt
     statix
     vulnix
   ];
