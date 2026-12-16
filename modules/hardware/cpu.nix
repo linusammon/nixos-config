@@ -1,5 +1,5 @@
 {
-  modules.nixos.hardware.cpu.intel = _: {
+  modules.nixos.hardware.cpu = _: {
     boot.kernelModules = [ "kvm-intel" ];
   };
 }
