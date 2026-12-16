@@ -23,6 +23,7 @@
       inputs.nix-wrapper-modules.lib.wrapPackage {
         inherit pkgs;
         package = pkgs.zed-editor;
+        env.ZED_ALLOW_EMULATED_GPU = "1";
         runShell = [
           ''
             zed_data="''${XDG_DATA_HOME:-$HOME/.local/share}/zed"
