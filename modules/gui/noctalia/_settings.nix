@@ -82,7 +82,7 @@
       };
       lock_and_suspend = {
         action = "lock_and_suspend";
-        enable = true;
+        enabled = true;
         timeout = 600;
       };
       screen-off = {
