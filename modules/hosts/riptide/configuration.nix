@@ -10,7 +10,8 @@
         (collect system { })
 
         hardware.usb
-        hardware.disk
+        hardware.disk.nvme
+        hardware.disk.sata
         hardware.cpu
         hardware.gpu
         hardware.firmware
