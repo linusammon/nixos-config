@@ -31,7 +31,7 @@
     custom.keybinds."Mod+Shift+D".spawn = "discordptb";
 
     custom.persist.user.directories = [
-      ".config/discordptb"
+      ".config/discord"
       ".config/Equicord"
     ];
   };
