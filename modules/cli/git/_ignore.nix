@@ -13,4 +13,8 @@
   ".project"
   ".classpath"
   ".settings/"
+  ".envrc"
+  ".direnv/"
+  ".devenv*"
+  "devenv.lock"
 ]
