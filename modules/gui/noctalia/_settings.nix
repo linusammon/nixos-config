@@ -80,7 +80,7 @@
         enabled = true;
         timeout = 300.0;
       };
-      lock_and_suspend = {
+      lock-and-suspend = {
         action = "lock_and_suspend";
         enabled = true;
         timeout = 600;
