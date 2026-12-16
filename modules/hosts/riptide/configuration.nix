@@ -12,8 +12,8 @@
         hardware.usb
         hardware.disk.nvme
         hardware.disk.sata
-        hardware.cpu
-        hardware.gpu
+        hardware.cpu.intel
+        hardware.gpu.amd
         hardware.firmware
         hardware.networking
         hardware.zsa
