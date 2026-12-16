@@ -16,7 +16,7 @@
           content = builtins.toJSON (import ./_settings.nix { inherit (self.theme) fonts; });
           builder = "${lib.getExe pkgs.remarshal} -f json -i \"$1\" -t toml -o \"$2\"";
         };
-        pallete = {
+        palette = {
           relPath = "noctalia/palettes/palette.json";
           content = builtins.toJSON (import ./_palette.nix { inherit (self.theme) colors; });
         };
