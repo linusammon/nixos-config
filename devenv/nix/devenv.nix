@@ -4,9 +4,6 @@
 
   packages = with pkgs; [
     deadnix
-    nil
-    nixd
-    nixfmt
     statix
     vulnix
   ];
