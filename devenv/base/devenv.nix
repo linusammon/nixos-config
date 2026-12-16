@@ -5,6 +5,7 @@
     nil
     nixd
     nixfmt
+    prettier
     taplo
     yaml-language-server
   ];

@@ -12,7 +12,6 @@
 
   packages = with pkgs; [
     emmet-language-server
-    prettier
     tailwindcss-language-server
     typescript-language-server
     vscode-langservers-extracted
