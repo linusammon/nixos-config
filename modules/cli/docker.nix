@@ -1,13 +1,8 @@
 {
-  modules.nixos.cli.docker = { args, ... }: {
-    virtualisation.docker = {
+  modules.nixos.cli.docker = _: {
+    virtualisation.docker.rootless = {
       enable = true;
-      rootless = {
-        enable = true;
-        setSocketVariable = true;
-      };
+      setSocketVariable = true;
     };
-
-    users.users.${args.user}.extraGroups = [ "docker" ];
   };
 }
