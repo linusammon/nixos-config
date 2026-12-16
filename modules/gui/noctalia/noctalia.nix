@@ -33,10 +33,7 @@
     {
       environment.systemPackages = [ pkg ];
 
-      security.polkit = {
-        enable = true;
-        enablePkexecWrapper = true;
-      };
+      security.polkit.enablePkexecWrapper = true;
 
       systemd.user.services.noctalia = {
         partOf = [ "graphical-session.target" ];

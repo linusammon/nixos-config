@@ -9,7 +9,5 @@
         enable = true;
         defaultUser = args.user;
       };
-
-      security.sudo.wheelNeedsPassword = true;
     };
 }

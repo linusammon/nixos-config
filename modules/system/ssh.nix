@@ -31,8 +31,6 @@
         };
       };
 
-      networking.firewall.allowedTCPPorts = [ 22 ];
-
       users.users =
         let
           keyFiles = [ ../../.id_ed25519.pub ];

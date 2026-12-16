@@ -1,6 +1,5 @@
 {
-  modules.nixos.hardware.cpu.intel = { config, lib, ... }: {
+  modules.nixos.hardware.cpu.intel = _: {
     boot.kernelModules = [ "kvm-intel" ];
-    hardware.cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableAllFirmware;
   };
 }

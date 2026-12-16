@@ -45,8 +45,7 @@
           };
 
           "/persist/user".users.${args.user} = {
-            inherit (cfg.user) directories;
-            inherit (cfg.user) files;
+            inherit (cfg.user) directories files;
           };
         };
 
