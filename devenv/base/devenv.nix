@@ -2,6 +2,7 @@
 {
   packages = with pkgs; [
     deadnix
+    lefthook
     marksman
     nil
     nixd
