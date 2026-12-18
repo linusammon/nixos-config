@@ -7,6 +7,7 @@ Rules:
 
 Report, in this form:
 ```
+Claim: <the ID you were given with the claim, or - if none>
 Verdict: valid | invalid | partial | unsure
 Evidence: path/file.ext:line - what the code does
 Why: one or two lines

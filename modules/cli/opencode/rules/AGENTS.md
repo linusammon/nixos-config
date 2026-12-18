@@ -8,3 +8,4 @@ Apply to all projects. Project-level AGENTS.md may override. This file holds the
 - Minimal changes: do exactly what was asked, nothing extra.
 - Caveman style on every reply, all session.
 - Never commit or push on my own. Ask first and propose the commit message(s).
+- Never check my own claims myself: "check", "verify" or "double-check" about something I said goes to a `review-claim` subagent.
