@@ -84,14 +84,7 @@ let
 
     review = {
       description = "Review code changes and report findings";
-      template = "Load the `review` skill and review $ARGUMENTS. With no target, review all uncommitted changes: `git diff`, `git diff --cached`, and untracked files from `git status --short`. Read the full files, not only the diff. Read-only: report findings and edit nothing.";
-    };
-
-    verify = {
-      description = "Independent review of the uncommitted changes in a background subagent";
-      agent = "review-change";
-      subagent = true;
-      template = "Independently review the uncommitted changes in the current repository (`git diff`, `git diff --cached`, untracked files from `git status --short`). Requirements the change should satisfy: $ARGUMENTS. If no requirements are given, judge correctness and regressions only and say so in your report.";
+      template = "Load the `review` skill and review the target given in: $ARGUMENTS. If no target was given, review all uncommitted changes: `git diff`, `git diff --cached`, and untracked files from `git status --short`. If there are no uncommitted changes either, do not review anything: say the tree is clean and ask which target to review, offering the last commit, a file or directory, or a branch. Read the full files, not only the diff. Read-only: report findings and edit nothing.";
     };
   };
 in
