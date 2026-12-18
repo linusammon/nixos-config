@@ -7,7 +7,7 @@
       "name" = "Base16";
       "appearance" = "dark";
       "style" = {
-        "border" = "${colors.base00}ff";
+        "border" = "${colors.base01}ff";
         "border.variant" = "${colors.base00}ff";
         "border.focused" = "${colors.base00}ff";
         "border.selected" = "${colors.base00}ff";
