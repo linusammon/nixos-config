@@ -87,6 +87,24 @@ let
         }) [ "git commit *" "git push *" "git add *" "git rebase *" "git reset *" ];
     };
   };
+  commands = {
+    commit = {
+      description = "Propose commit message(s) for the current changes";
+      template = "Load the `commit` skill and propose commit message(s) for the current changes. Follow the git rules: check `git status` and `git diff --staged` first, propose only, do not stage or commit. $ARGUMENTS";
+    };
+
+    review = {
+      description = "Review code changes and report findings";
+      template = "Load the `review` skill and review $ARGUMENTS. With no target, review all uncommitted changes: `git diff`, `git diff --cached`, and untracked files from `git status --short`. Read the full files, not only the diff. Read-only: report findings and edit nothing.";
+    };
+
+    verify = {
+      description = "Independent review of the uncommitted changes in a background subagent";
+      agent = "review-change";
+      subagent = true;
+      template = "Independently review the uncommitted changes in the current repository (`git diff`, `git diff --cached`, untracked files from `git status --short`). Requirements the change should satisfy: $ARGUMENTS. If no requirements are given, judge correctness and regressions only and say so in your report.";
+    };
+  };
 in
 {
   packages = self.lib.perSystem (pkgs: {
@@ -103,7 +121,7 @@ in
             resource = name;
             effect = "allow";
           }) skillNames;
-        inherit agents;
+        inherit agents commands;
       };
     };
   });
