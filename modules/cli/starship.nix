@@ -9,10 +9,18 @@
     starship = inputs.nix-wrapper-modules.wrappers.starship.wrap {
       inherit pkgs;
       settings = {
-        add_newline = false;
-        line_break.disabled = true;
-        nix_shell.symbol = "❄  ";
+        add_newline = true;
+        format = "$directory$character";
+        right_format = "$all";
         command_timeout = 5000;
+        line_break.disabled = true;
+
+        git_branch.format = "[$branch(:$remote_branch) ]($style)";
+        package.disabled = true;
+        nix_shell = {
+          symbol = "❄ ";
+          format = "via [$symbol$name](bold blue) ";
+        };
       };
     };
   });
