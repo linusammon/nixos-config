@@ -34,29 +34,18 @@ let
       "~/.config/opencode/service.json"
       "~/.local/share/opencode/opencode.db*"
     ]
-    ++ rules "shell" "ask" [ "*" ]
-    ++ rules "shell" "allow" [
-      "pwd"
-      "ls *"
-      "rg *"
-      "grep *"
-      "head *"
-      "tail *"
-      "wc *"
-      "git status *"
-      "git diff *"
-      "git log *"
-      "git show *"
-      "nix eval *"
-      "nix build *"
-      "nix flake show *"
-      "nix flake metadata *"
-      "nix search *"
-    ]
+    ++ rules "shell" "allow" [ "*" ]
     ++ rules "shell" "deny" [
       "git push *"
+      "git -C * push *"
+      "git -c * push *"
+      "git --* push *"
       "sudo *"
       "rm -rf *"
+      "rm -fr *"
+      "rm -r *"
+      "rm -R *"
+      "rm --recursive *"
     ];
 
   agents = {
