@@ -94,6 +94,10 @@ in
     };
   }
   {
+    context = "Editor && mode == full";
+    bindings."ctrl-." = "pane::CloseActiveItem";
+  }
+  {
     context = "ProjectPanel && not_editing";
     bindings = paneNav // {
       "j" = "menu::SelectNext";
@@ -108,8 +112,8 @@ in
       "x" = "project_panel::Cut";
       "p" = "project_panel::Paste";
       "/" = "project_panel::NewSearchInDirectory";
-      "escape" = "workspace::ToggleLeftDock";
       "space e" = "project_panel::ToggleFocus";
+      "ctrl-." = "workspace::ToggleLeftDock";
     };
   }
   {
@@ -131,8 +135,8 @@ in
       "f" = "git::Fetch";
       "p" = "git::Pull";
       "P" = "git::Push";
-      "escape" = "workspace::ToggleLeftDock";
       "space g" = "git_panel::ToggleFocus";
+      "ctrl-." = "workspace::ToggleLeftDock";
     };
   }
   {
@@ -149,27 +153,23 @@ in
       "r" = "agent::RenameSelectedThread";
       "x" = "agent::ArchiveSelectedThread";
       "d" = "agent::RemoveSelectedThread";
-      "escape" = "multi_workspace::ToggleWorkspaceSidebar";
       "space I" = "multi_workspace::ToggleWorkspaceSidebar";
-    };
-  }
-  {
-    context = "AcpThread > Editor && (vim_mode == normal || vim_mode == helix_normal)";
-    bindings = {
-      "escape" = "workspace::ToggleRightDock";
+      "ctrl-." = "multi_workspace::ToggleWorkspaceSidebar";
     };
   }
   {
     context = "AcpThread || ThreadHistory || ThreadsArchiveView";
-    bindings = {
-      "escape" = "workspace::ToggleRightDock";
-    };
+    bindings."ctrl-." = "workspace::ToggleRightDock";
+  }
+  {
+    context = "AcpThread > Editor";
+    bindings."ctrl-." = "workspace::ToggleRightDock";
   }
   {
     context = "AgentPanel";
     bindings = paneNav // {
-      "escape" = "workspace::ToggleRightDock";
       "ctrl-o" = "agents_sidebar::ToggleThreadSwitcher";
+      "ctrl-." = "workspace::ToggleRightDock";
     };
   }
   {
@@ -181,7 +181,7 @@ in
       "ctrl-shift-u" = "terminal::ScrollPageUp";
       "ctrl-shift-g" = "terminal::ScrollToBottom";
       "ctrl-shift-space" = "terminal::ToggleViMode";
-      "escape" = "workspace::ToggleBottomDock";
+      "ctrl-." = "workspace::ToggleBottomDock";
     };
   }
 ]
