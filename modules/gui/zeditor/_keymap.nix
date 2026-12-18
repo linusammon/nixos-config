@@ -154,6 +154,7 @@ in
       "x" = "agent::ArchiveSelectedThread";
       "d" = "agent::RemoveSelectedThread";
       "space I" = "multi_workspace::ToggleWorkspaceSidebar";
+      "ctrl-h" = "multi_workspace::FocusWorkspaceSidebar";
       "ctrl-." = "multi_workspace::ToggleWorkspaceSidebar";
     };
   }
@@ -164,11 +165,13 @@ in
   {
     context = "AcpThread > Editor";
     bindings."ctrl-." = "workspace::ToggleRightDock";
+    bindings."ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
   }
   {
     context = "AgentPanel";
     bindings = paneNav // {
       "ctrl-o" = "agents_sidebar::ToggleThreadSwitcher";
+      "ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
       "ctrl-." = "workspace::ToggleRightDock";
     };
   }
