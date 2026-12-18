@@ -7,9 +7,9 @@
       enable = true;
       inherit (args) user;
 
-      discord = {
-        vencord.enable = false;
-        equicord.enable = true;
+      discord.electron = {
+        enable = true;
+        clientMod = "equicord";
       };
 
       quickCss = import ./_theme.nix { inherit (self.theme) colors fonts; };
