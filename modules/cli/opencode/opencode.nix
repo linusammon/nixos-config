@@ -92,6 +92,17 @@ in
   packages = self.lib.perSystem (pkgs: {
     opencode = inputs.nix-wrapper-modules.wrappers.opencode.wrap {
       inherit pkgs;
+      # Drop once anomalyco/opencode#68373 (stream ACP turns started by slash commands) is released.
+      package = pkgs.opencode.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [
+          (pkgs.fetchpatch {
+            name = "acp-command-streaming.patch";
+            url = "https://github.com/anomalyco/opencode/commit/3e8b75ce9b01f84b2f1de80dcc4539c3aec28567.patch";
+            hash = "sha256-+siWJzBaSnI+O4YFbei6iSib+WMDR79Py4NEtXUxdJg=";
+            includes = [ "packages/cli/src/*" ];
+          })
+        ];
+      });
       settings = {
         "$schema" = "https://opencode.ai/config.json";
         instructions = ruleFiles;
