@@ -11,25 +11,25 @@ let
     "alt-l" = "vim::ResizePaneRight";
     "alt-j" = "vim::ResizePaneDown";
     "alt-k" = "vim::ResizePaneUp";
-    "alt-shift-l" = [
+  };
+
+  rightDockResize = {
+    "alt-h" = [
       "workspace::IncreaseActiveDockSize"
       { px = 0; }
     ];
-    "alt-shift-h" = [
+    "alt-l" = [
       "workspace::DecreaseActiveDockSize"
       { px = 0; }
     ];
   };
 
-  leader = paneNav // resize // {
-    "space f" = "file_finder::Toggle";
+  leader = {
     "space b" = "tab_switcher::Toggle";
-    "space /" = "pane::DeploySearch";
     "space e" = "project_panel::ToggleFocus";
     "space t" = "terminal_panel::ToggleFocus";
     "space g" = "git_panel::ToggleFocus";
     "space d" = "diagnostics::Deploy";
-    "space ?" = "command_palette::Toggle";
     "space p" = "projects::OpenRecent";
     "space i" = "agent::ToggleFocus";
     "space I" = "multi_workspace::ToggleWorkspaceSidebar";
@@ -38,33 +38,13 @@ let
     "space w v" = "pane::SplitVertical";
     "space w s" = "pane::SplitHorizontal";
     "space w n" = "workspace::NewFileSplitHorizontal";
-    "space w h" = "workspace::ActivatePaneLeft";
-    "space w j" = "workspace::ActivatePaneDown";
-    "space w k" = "workspace::ActivatePaneUp";
-    "space w l" = "workspace::ActivatePaneRight";
     "space w w" = "workspace::ActivateNextPane";
     "space w H" = "workspace::MovePaneLeft";
     "space w J" = "workspace::MovePaneDown";
     "space w K" = "workspace::MovePaneUp";
     "space w L" = "workspace::MovePaneRight";
     "space w x" = "workspace::SwapPaneAdjacent";
-    "space w r h" = "vim::ResizePaneLeft";
-    "space w r l" = "vim::ResizePaneRight";
-    "space w r j" = "vim::ResizePaneDown";
-    "space w r k" = "vim::ResizePaneUp";
-    "space w r m" = "vim::MaximizePane";
-    "space w r 0" = "vim::ResetPaneSizes";
-    "space w r L" = [
-      "workspace::IncreaseActiveDockSize"
-      { px = 0; }
-    ];
-    "space w r H" = [
-      "workspace::DecreaseActiveDockSize"
-      { px = 0; }
-    ];
-    "space w r R" = "workspace::ResetActiveDockSize";
     "space w z" = "workspace::ToggleZoom";
-    "space w q" = "pane::CloseActiveItem";
     "space w o" = "workspace::CloseInactiveTabsAndPanes";
   };
 in
@@ -74,28 +54,22 @@ in
     bindings = paneNav // resize;
   }
   {
-    context = "EmptyPane";
-    bindings = leader // {
-      ":" = "command_palette::Toggle";
-    };
+    context = "!Editor && !Terminal";
+    bindings = leader;
   }
   {
     context = "Editor && VimControl && !VimWaiting && !menu";
-    bindings = leader // {
-      "space s" = "outline::Toggle";
-      "space S" = "project_symbols::Toggle";
-      "space a" = "editor::ToggleCodeActions";
-      "space r" = "editor::Rename";
-      "space k" = "editor::Hover";
+    bindings = paneNav // resize // leader // {
       "space W" = "workspace::Save";
-      "space q" = "pane::CloseActiveItem";
-      "g n" = "pane::ActivateNextItem";
-      "g p" = "pane::ActivatePreviousItem";
     };
   }
   {
     context = "Editor && mode == full";
     bindings."ctrl-." = "pane::CloseActiveItem";
+  }
+  {
+    context = "CommitEditor > Editor";
+    bindings = paneNav;
   }
   {
     context = "ProjectPanel && not_editing";
@@ -112,7 +86,6 @@ in
       "x" = "project_panel::Cut";
       "p" = "project_panel::Paste";
       "/" = "project_panel::NewSearchInDirectory";
-      "space e" = "project_panel::ToggleFocus";
       "ctrl-." = "workspace::ToggleLeftDock";
     };
   }
@@ -135,7 +108,6 @@ in
       "f" = "git::Fetch";
       "p" = "git::Pull";
       "P" = "git::Push";
-      "space g" = "git_panel::ToggleFocus";
       "ctrl-." = "workspace::ToggleLeftDock";
     };
   }
@@ -153,19 +125,44 @@ in
       "r" = "agent::RenameSelectedThread";
       "x" = "agent::ArchiveSelectedThread";
       "d" = "agent::RemoveSelectedThread";
-      "space I" = "multi_workspace::ToggleWorkspaceSidebar";
       "ctrl-h" = "multi_workspace::FocusWorkspaceSidebar";
       "ctrl-." = "multi_workspace::ToggleWorkspaceSidebar";
     };
   }
   {
     context = "AcpThread || ThreadHistory || ThreadsArchiveView";
-    bindings."ctrl-." = "workspace::ToggleRightDock";
+    bindings = rightDockResize // {
+      "ctrl-." = "workspace::ToggleRightDock";
+    };
+  }
+  {
+    context = "AcpThread && !Editor";
+    bindings = {
+      "j" = "agent::ScrollOutputLineDown";
+      "k" = "agent::ScrollOutputLineUp";
+      "ctrl-d" = "agent::ScrollOutputPageDown";
+      "ctrl-u" = "agent::ScrollOutputPageUp";
+      "g g" = "agent::ScrollOutputToTop";
+      "shift-g" = "agent::ScrollOutputToBottom";
+    };
   }
   {
     context = "AcpThread > Editor";
-    bindings."ctrl-." = "workspace::ToggleRightDock";
-    bindings."ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
+    bindings = paneNav // rightDockResize // {
+      "ctrl-." = "workspace::ToggleRightDock";
+      "ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
+    };
+  }
+  {
+    context = "AcpThread > Editor && vim_mode == helix_normal";
+    bindings = {
+      "escape" = "editor::Cancel";
+      "space m" = "agent::CycleModeSelector";
+      "space M" = "agent::ToggleModelSelector";
+      "shift-j" = "agent::ScrollOutputLineDown";
+      "shift-k" = "agent::ScrollOutputLineUp";
+      "shift-g" = "agent::ScrollOutputToBottom";
+    };
   }
   {
     context = "AgentPanel";
