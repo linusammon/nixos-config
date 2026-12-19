@@ -28,7 +28,7 @@
       };
     };
 
-    custom.keybinds."Mod+Shift+D".spawn = "discordptb";
+    custom.keybinds."Mod+Shift+D".spawn = "discord";
 
     custom.persist.user.directories = [
       ".config/discord"
