@@ -22,6 +22,7 @@
   collaboration_panel = {
     button = false;
   };
+  auto_signature_help = true;
   completions = {
     words_min_length = 0;
   };
