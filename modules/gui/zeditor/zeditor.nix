@@ -22,7 +22,9 @@
       in
       inputs.nix-wrapper-modules.lib.wrapPackage {
         inherit pkgs;
-        package = pkgs.zed-editor;
+        package = pkgs.zed-editor.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ./terminal-buffer.patch ];
+        });
         env.ZED_ALLOW_EMULATED_GPU = "1";
         runShell = [
           ''

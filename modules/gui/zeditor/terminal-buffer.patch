@@ -1,0 +1,746 @@
+diff --git a/crates/terminal/src/alacritty.rs b/crates/terminal/src/alacritty.rs
+index 5f47be7..909115c 100644
+--- a/crates/terminal/src/alacritty.rs
++++ b/crates/terminal/src/alacritty.rs
+@@ -36,7 +36,7 @@ use vte::ansi::{Handler, Processor, Rgb, StdSyncHandler};
+ use windows::Win32::{Foundation::HANDLE, System::Threading::GetProcessId};
+ 
+ use crate::{
+-    Cell, Color, Content, Cursor, CursorShape, GridLinesChange, HoveredWord, Hyperlink,
++    Cell, Color, Content, Cursor, CursorShape, GridLinesChange, HoveredWord, Hyperlink, NamedColor,
+     HyperlinkData, IndexedCell, Modes, Point, PtyEvent, Range, RenderableCells, Scroll, Search,
+     Selection, SelectionRange, SelectionSide, SelectionType, TerminalBackendEvent, TerminalBounds,
+     ViMotion,
+@@ -991,6 +991,162 @@ pub(super) fn content_text(term: &Term<ZedListener>) -> String {
+     term.bounds_to_string(start, end)
+ }
+ 
++pub struct StyledRun {
++    pub row: usize,
++    pub start: usize,
++    pub end: usize,
++    pub fg: Color,
++    pub bg: Color,
++    pub bold: bool,
++    pub italic: bool,
++    pub underline: bool,
++}
++
++pub struct ContentSnapshot {
++    pub lines: Vec<String>,
++    pub runs: Vec<StyledRun>,
++    pub first_row: usize,
++    pub total_rows: usize,
++    pub cursor_row: usize,
++    pub cursor_column: usize,
++    pub columns: usize,
++    pub screen_lines: usize,
++}
++
++pub(super) fn content_snapshot(
++    term: &Term<ZedListener>,
++    first_row: usize,
++    runs_from_row: usize,
++) -> ContentSnapshot {
++    let topmost = term.topmost_line().0;
++    let bottommost = term.bottommost_line().0;
++    let columns = term.columns();
++    let screen_lines = term.screen_lines();
++    let total_rows = (bottommost - topmost + 1).max(0) as usize;
++    let cursor = term.grid().cursor.point;
++    let cursor_row = (cursor.line.0 - topmost).max(0) as usize;
++    let mut cursor_column = cursor.column.0;
++
++    let default_fg = Color::Named(NamedColor::Foreground);
++    let default_bg = Color::Named(NamedColor::Background);
++
++    let mut lines = Vec::with_capacity(total_rows.saturating_sub(first_row));
++    let mut runs = Vec::new();
++
++    for (row_index, line) in (topmost..=bottommost).enumerate().skip(first_row) {
++        let row = &term.grid()[Line(line)];
++        let mut text = String::new();
++        let mut char_count = 0;
++        let mut keep_bytes = 0;
++        let mut keep_chars = 0;
++        let mut current: Option<StyledRun> = None;
++        let collect_runs = row_index >= runs_from_row;
++
++        for column in 0..columns {
++            if row_index == cursor_row && column == cursor.column.0 {
++                cursor_column = char_count;
++            }
++            let cell = &row[Column(column)];
++            if cell
++                .flags
++                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
++            {
++                continue;
++            }
++            let start = char_count;
++            text.push(cell.c);
++            char_count += 1;
++            if let Some(zerowidth) = cell.zerowidth() {
++                for &character in zerowidth {
++                    text.push(character);
++                    char_count += 1;
++                }
++            }
++
++            let (fg, bg) = if cell.flags.contains(Flags::INVERSE) {
++                (cell.bg, cell.fg)
++            } else {
++                (cell.fg, cell.bg)
++            };
++            let bold = cell.flags.intersects(Flags::BOLD);
++            let italic = cell.flags.intersects(Flags::ITALIC);
++            let underline = cell.flags.intersects(Flags::ALL_UNDERLINES);
++            let styled = fg != default_fg || bg != default_bg || bold || italic || underline;
++
++            if cell.c != ' ' || cell.zerowidth().is_some() || bg != default_bg {
++                keep_bytes = text.len();
++                keep_chars = char_count;
++            }
++
++            if !collect_runs {
++                continue;
++            }
++            match &mut current {
++                Some(run)
++                    if styled
++                        && run.end == start
++                        && run.fg == fg
++                        && run.bg == bg
++                        && run.bold == bold
++                        && run.italic == italic
++                        && run.underline == underline =>
++                {
++                    run.end = char_count;
++                }
++                _ => {
++                    runs.extend(current.take());
++                    if styled {
++                        current = Some(StyledRun {
++                            row: row_index,
++                            start,
++                            end: char_count,
++                            fg,
++                            bg,
++                            bold,
++                            italic,
++                            underline,
++                        });
++                    }
++                }
++            }
++        }
++        runs.extend(current.take());
++
++        text.truncate(keep_bytes);
++        while let Some(run) = runs.last_mut() {
++            if run.row != row_index {
++                break;
++            }
++            if run.start >= keep_chars {
++                runs.pop();
++            } else {
++                run.end = run.end.min(keep_chars);
++                break;
++            }
++        }
++        lines.push(text);
++    }
++
++    ContentSnapshot {
++        lines,
++        runs,
++        first_row,
++        total_rows,
++        cursor_row,
++        cursor_column,
++        columns,
++        screen_lines,
++    }
++}
++
++pub(super) fn content_dimensions(term: &Term<ZedListener>) -> (usize, usize, usize) {
++    (term.total_lines(), term.screen_lines(), term.columns())
++}
++
++pub(super) fn alt_screen_active(term: &Term<ZedListener>) -> bool {
++    term.mode().contains(TermMode::ALT_SCREEN)
++}
++
+ pub(super) fn total_lines(term: &Term<ZedListener>) -> usize {
+     term.total_lines()
+ }
+diff --git a/crates/terminal/src/terminal.rs b/crates/terminal/src/terminal.rs
+index a2c7c3f..28ee923 100644
+--- a/crates/terminal/src/terminal.rs
++++ b/crates/terminal/src/terminal.rs
+@@ -49,6 +49,7 @@ use std::{
+ };
+ use thiserror::Error;
+ use vte::ansi::{Attr, Handler, Processor, StdSyncHandler};
++pub use crate::alacritty::{ContentSnapshot, StyledRun};
+ pub use vte::ansi::{Color, NamedColor, Rgb};
+ 
+ use gpui::{
+@@ -62,7 +63,8 @@ use crate::alacritty::current_child_signal_mask;
+ use crate::alacritty::{
+     AlacrittyCell, AlacrittyGridIterator, AlacrittyHyperlink, AlacrittySearch, AlacrittyTerm,
+     AlacrittyTermConfig, AlacrittyTermLock, HyperlinkMatch, OutputParser, PtySender, RegexSearches,
+-    append_text_to_term, apply_config, clear_saved_screen, content_text, cursor_blinking,
++    alt_screen_active as term_alt_screen_active, append_text_to_term, apply_config,
++    clear_saved_screen, content_dimensions as term_content_dimensions, content_snapshot as term_content_snapshot, content_text, cursor_blinking,
+     cursor_line, display_offset, display_only_term_config, find_from_terminal_point,
+     full_content_range, history_size, last_non_empty_lines, make_content, new_term, open_pty,
+     palette_color, pty_options, pty_term_config, renderable_cells, resize, screen_lines,
+@@ -2515,6 +2517,24 @@ impl Terminal {
+         content_text(&term)
+     }
+ 
++    /// Lines of scrollback and screen from `first_row` on, plus styled runs for rows from
++    /// `runs_from_row` on, and the cursor position (as absolute row and character column).
++    pub fn content_snapshot(&self, first_row: usize, runs_from_row: usize) -> ContentSnapshot {
++        let term = self.term.lock_unfair();
++        term_content_snapshot(&term, first_row, runs_from_row)
++    }
++
++    /// Total rows (scrollback plus screen), screen rows and columns.
++    pub fn content_dimensions(&self) -> (usize, usize, usize) {
++        let term = self.term.lock_unfair();
++        term_content_dimensions(&term)
++    }
++
++    pub fn alt_screen_active(&self) -> bool {
++        let term = self.term.lock_unfair();
++        term_alt_screen_active(&term)
++    }
++
+     pub fn last_n_non_empty_lines(&self, n: usize) -> Vec<String> {
+         let terminal = self.term.lock_unfair();
+         last_non_empty_lines(&terminal, n)
+diff --git a/crates/terminal_view/src/terminal_view.rs b/crates/terminal_view/src/terminal_view.rs
+index 4ba3d75..bfd8ab1 100644
+--- a/crates/terminal_view/src/terminal_view.rs
++++ b/crates/terminal_view/src/terminal_view.rs
+@@ -5,11 +5,13 @@ mod terminal_path_like_target;
+ pub mod terminal_scrollbar;
+ 
+ use editor::{
+-    Editor, EditorSettings, actions::SelectAll, blink_manager::BlinkManager,
+-    ui_scrollbar_settings_from_raw,
++    Editor, EditorSettings, HighlightKey, SelectionEffects, actions::SelectAll,
++    blink_manager::BlinkManager,
++    scroll::Autoscroll, ui_scrollbar_settings_from_raw,
+ };
+ use gpui::{
+     Action, AnyElement, App, ClipboardEntry, Corners, DismissEvent, Entity, EventEmitter,
++    FontStyle, FontWeight, HighlightStyle, UnderlineStyle, px,
+     ExternalPaths, FocusHandle, Focusable, Font, KeyContext, KeyDownEvent, Keystroke, MouseButton,
+     MouseDownEvent, Pixels, Point as GpuiPoint, Rems, Render, ScrollEvent, Styled, Subscription,
+     Task, TaskExt, WeakEntity, actions, anchored, deferred, div,
+@@ -23,12 +25,13 @@ use settings::{
+ };
+ use std::{
+     any::Any,
++    cell::Cell,
+     cmp,
+     ops::Range as StdRange,
+     path::{Path, PathBuf},
+     rc::Rc,
+     sync::Arc,
+-    time::Duration,
++    time::{Duration, Instant},
+ };
+ use task::TaskId;
+ use terminal::{
+@@ -123,8 +126,34 @@ pub struct BlockContext<'a, 'b> {
+ }
+ 
+ ///A terminal view, maintains the PTY's file handles and communicates with the terminal
++const MAX_RUNS_PER_ROW: usize = 256;
++const DOUBLE_ESCAPE_TIMEOUT: Duration = Duration::from_millis(300);
++
++fn editor_in_insert_mode(editor: &Entity<Editor>, window: &mut Window, cx: &mut App) -> bool {
++    editor.update(cx, |editor, cx| {
++        editor
++            .key_context(window, cx)
++            .get("vim_mode")
++            .is_some_and(|mode| mode.as_ref() == "insert")
++    })
++}
++
++fn paste_clipboard_into_terminal(terminal: &Entity<Terminal>, cx: &mut App) {
++    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
++        terminal.update(cx, |terminal, _| terminal.paste(&text));
++    }
++}
++
+ pub struct TerminalView {
+     terminal: Entity<Terminal>,
++    buffer_editor: Option<Entity<Editor>>,
++    buffer_alt_screen: bool,
++    last_insert_mode: bool,
++    colored_rows: usize,
++    row_run_counts: Vec<usize>,
++    last_columns: usize,
++    terminal_cursor: language::Point,
++    _buffer_subscriptions: Vec<Subscription>,
+     workspace: WeakEntity<Workspace>,
+     project: WeakEntity<Project>,
+     focus_handle: FocusHandle,
+@@ -200,8 +229,11 @@ impl EventEmitter<ItemEvent> for TerminalView {}
+ impl EventEmitter<SearchEvent> for TerminalView {}
+ 
+ impl Focusable for TerminalView {
+-    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+-        self.focus_handle.clone()
++    fn focus_handle(&self, cx: &App) -> FocusHandle {
++        match &self.buffer_editor {
++            Some(editor) if !self.buffer_alt_screen => editor.focus_handle(cx),
++            _ => self.focus_handle.clone(),
++        }
+     }
+ }
+ 
+@@ -274,6 +306,14 @@ impl TerminalView {
+ 
+         Self {
+             terminal,
++            buffer_editor: None,
++            buffer_alt_screen: false,
++            last_insert_mode: false,
++            colored_rows: 0,
++            row_run_counts: Vec::new(),
++            last_columns: 0,
++            terminal_cursor: language::Point::zero(),
++            _buffer_subscriptions: Vec::new(),
+             workspace: workspace_handle,
+             project,
+             has_bell: false,
+@@ -1218,6 +1258,7 @@ fn subscribe_for_terminal_events(
+             match event {
+                 Event::Wakeup => {
+                     cx.notify();
++                    terminal_view.on_terminal_output(window, cx);
+                     window.invalidate_character_coordinates();
+                     cx.emit(Event::Wakeup);
+                     cx.emit(ItemEvent::UpdateTab);
+@@ -1225,6 +1266,7 @@ fn subscribe_for_terminal_events(
+                 }
+ 
+                 Event::OutputReplaced => {
++                    terminal_view.colored_rows = 0;
+                     terminal_view.hover = None;
+                     terminal_view.hover_tooltip_update = Task::ready(());
+                     terminal_view.scroll_top = Pixels::ZERO;
+@@ -1386,6 +1428,9 @@ impl TerminalView {
+     }
+ 
+     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
++        if self.buffer_editor.is_some() && !self.buffer_alt_screen {
++            return;
++        }
+         self.clear_bell(cx);
+         self.pause_cursor_blinking(window, cx);
+ 
+@@ -1435,6 +1480,342 @@ impl TerminalView {
+     }
+ }
+ 
++impl TerminalView {
++    fn ensure_buffer_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
++        if self.buffer_editor.is_some()
++            || self.read_only
++            || !matches!(self.mode, TerminalMode::Standalone)
++        {
++            return;
++        }
++
++        let buffer = cx.new(|cx| language::Buffer::local("", cx));
++        let project = self.project.upgrade();
++        let editor = cx.new(|cx| {
++            let mut editor = Editor::for_buffer(buffer, project, window, cx);
++            editor.set_read_only(true);
++            editor
++        });
++
++        let editor_focus = editor.focus_handle(cx);
++        let weak_editor = editor.downgrade();
++        let terminal = self.terminal.clone();
++        let last_insert_escape: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
++        let interceptor = cx.intercept_keystrokes({
++            let editor_focus = editor_focus.clone();
++            let terminal = terminal.clone();
++            move |event, window, cx| {
++                if !editor_focus.is_focused(window) {
++                    return;
++                }
++                let Some(editor) = weak_editor.upgrade() else {
++                    return;
++                };
++                let insert = editor_in_insert_mode(&editor, window, cx);
++                let keystroke = &event.keystroke;
++                let modifiers = &keystroke.modifiers;
++
++                let is_escape = keystroke.key == "escape" || (keystroke.key == "[" && modifiers.control);
++                if is_escape {
++                    if insert {
++                        last_insert_escape.set(Some(Instant::now()));
++                    } else if last_insert_escape
++                        .take()
++                        .is_some_and(|at| at.elapsed() < DOUBLE_ESCAPE_TIMEOUT)
++                    {
++                        terminal.update(cx, |terminal, _| terminal.input("\x1b".as_bytes()));
++                        if let Ok(action) = cx.build_action("vim::SwitchToInsertMode", None) {
++                            window.dispatch_action(action, cx);
++                        }
++                        cx.stop_propagation();
++                    }
++                    return;
++                }
++                last_insert_escape.set(None);
++
++                if !insert {
++                    return;
++                }
++
++                let is_paste = (keystroke.key == "v" && modifiers.control && modifiers.shift)
++                    || (keystroke.key == "v" && modifiers.platform)
++                    || (keystroke.key == "insert" && modifiers.shift);
++                if is_paste {
++                    paste_clipboard_into_terminal(&terminal, cx);
++                    cx.stop_propagation();
++                    return;
++                }
++
++                let option_as_meta = TerminalSettings::get_global(cx).option_as_meta;
++                let handled = terminal.update(cx, |terminal, _| {
++                    if terminal.try_keystroke(keystroke, option_as_meta) {
++                        return true;
++                    }
++                    match &keystroke.key_char {
++                        Some(text)
++                            if !modifiers.control && !modifiers.alt && !modifiers.platform =>
++                        {
++                            terminal.input(text.clone().into_bytes());
++                            true
++                        }
++                        _ => false,
++                    }
++                });
++                if handled {
++                    cx.stop_propagation();
++                }
++            }
++        });
++
++        let paste_observer = cx.observe_keystrokes({
++            let terminal = terminal.clone();
++            move |_this, event, window, cx| {
++                if !editor_focus.is_focused(window) {
++                    return;
++                }
++                if let Some(action) = &event.action
++                    && matches!(
++                        action.name(),
++                        "vim::HelixPaste" | "vim::Paste" | "editor::Paste"
++                    )
++                {
++                    paste_clipboard_into_terminal(&terminal, cx);
++                }
++            }
++        });
++
++        let observer = cx.observe_in(&editor, window, |this, editor, window, cx| {
++            let insert = editor_in_insert_mode(&editor, window, cx);
++            if insert != this.last_insert_mode {
++                this.last_insert_mode = insert;
++                if insert {
++                    this.snap_to_terminal_cursor(window, cx);
++                }
++            }
++        });
++
++        self._buffer_subscriptions = vec![interceptor, paste_observer, observer];
++        self.buffer_alt_screen = self.terminal.read(cx).alt_screen_active();
++        self.buffer_editor = Some(editor.clone());
++        self.sync_buffer(window, cx);
++
++        if self.focus_handle.is_focused(window) && !self.buffer_alt_screen {
++            let editor_focus = editor.focus_handle(cx);
++            window.defer(cx, move |window, cx| window.focus(&editor_focus, cx));
++        }
++    }
++
++    fn sync_buffer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
++        let Some(editor) = self.buffer_editor.clone() else {
++            return;
++        };
++        let Some(buffer) = editor.read(cx).buffer().read(cx).as_singleton() else {
++            return;
++        };
++
++        let (total_rows, screen_lines, columns) = self.terminal.read(cx).content_dimensions();
++        if columns != self.last_columns {
++            self.last_columns = columns;
++            self.colored_rows = 0;
++        }
++        let buffer_snapshot = buffer.read(cx).snapshot();
++        let buffer_rows = buffer_snapshot.max_point().row as usize + 1;
++
++        let mut from_row = self
++            .colored_rows
++            .min(total_rows.saturating_sub(screen_lines))
++            .min(buffer_rows.saturating_sub(1));
++        let mut snapshot = self
++            .terminal
++            .read(cx)
++            .content_snapshot(from_row.saturating_sub(1), from_row);
++        if from_row > 0 {
++            let anchor_row = (from_row - 1) as u32;
++            let anchor_matches = snapshot.lines.first().is_some_and(|anchor| {
++                let start = language::Point::new(anchor_row, 0);
++                let end = language::Point::new(anchor_row, buffer_snapshot.line_len(anchor_row));
++                buffer_snapshot.text_for_range(start..end).collect::<String>() == *anchor
++            });
++            if anchor_matches {
++                snapshot.lines.remove(0);
++            } else {
++                from_row = 0;
++                snapshot = self.terminal.read(cx).content_snapshot(0, 0);
++            }
++        }
++
++        let terminal::ContentSnapshot {
++            mut lines,
++            runs,
++            cursor_row,
++            cursor_column,
++            ..
++        } = snapshot;
++
++        let mut cursor_byte_column = 0;
++        if let Some(line) = cursor_row
++            .checked_sub(from_row)
++            .and_then(|index| lines.get_mut(index))
++        {
++            let chars = line.chars().count();
++            if cursor_column > chars {
++                line.extend(std::iter::repeat_n(' ', cursor_column - chars));
++            }
++            cursor_byte_column = line
++                .char_indices()
++                .nth(cursor_column)
++                .map(|(index, _)| index)
++                .unwrap_or(line.len());
++        }
++        self.terminal_cursor = language::Point::new(cursor_row as u32, cursor_byte_column as u32);
++
++        let text = lines.join("\n");
++        let tail_start = buffer_snapshot.point_to_offset(language::Point::new(from_row as u32, 0));
++        let old: String = buffer_snapshot.text_for_range(tail_start..buffer_snapshot.len()).collect();
++        if old != text {
++            let prefix = old
++                .char_indices()
++                .zip(text.chars())
++                .find(|((_, a), b)| a != b)
++                .map(|((index, _), _)| index)
++                .unwrap_or(old.len().min(text.len()));
++            let suffix: usize = old[prefix..]
++                .chars()
++                .rev()
++                .zip(text[prefix..].chars().rev())
++                .take_while(|(a, b)| a == b)
++                .map(|(a, _)| a.len_utf8())
++                .sum();
++            let replacement = text[prefix..text.len() - suffix].to_string();
++            let range = tail_start + prefix..tail_start + old.len() - suffix;
++            buffer.update(cx, |buffer, cx| {
++                buffer.start_transaction();
++                buffer.edit([(range, replacement)], None, cx);
++                if let Some(transaction) = buffer.end_transaction(cx) {
++                    buffer.forget_transaction(transaction);
++                }
++            });
++        }
++
++        self.apply_colors(&editor, &lines, from_row, runs, cx);
++        self.colored_rows = total_rows.saturating_sub(screen_lines);
++
++        if editor_in_insert_mode(&editor, window, cx) {
++            self.snap_to_terminal_cursor(window, cx);
++        }
++    }
++
++    fn apply_colors(
++        &mut self,
++        editor: &Entity<Editor>,
++        lines: &[String],
++        first_row: usize,
++        runs: Vec<terminal::StyledRun>,
++        cx: &mut Context<Self>,
++    ) {
++        let buffer_snapshot = editor.read(cx).buffer().read(cx).snapshot(cx);
++        let default_fg = terminal::Color::Named(terminal::NamedColor::Foreground);
++        let default_bg = terminal::Color::Named(terminal::NamedColor::Background);
++        let row_run_counts = &mut self.row_run_counts;
++        let total_rows = first_row + lines.len();
++
++        editor.update(cx, |editor, cx| {
++            for row in first_row..row_run_counts.len() {
++                for index in 0..row_run_counts[row] {
++                    let key = HighlightKey::ConsoleAnsiHighlight(row * MAX_RUNS_PER_ROW + index);
++                    editor.clear_highlights(key, cx);
++                    editor.clear_background_highlights(key, cx);
++                }
++            }
++            row_run_counts.resize(total_rows, 0);
++            row_run_counts[first_row.min(total_rows)..].fill(0);
++
++            for run in runs {
++                let Some(line) = run.row.checked_sub(first_row).and_then(|i| lines.get(i)) else {
++                    continue;
++                };
++                let index = row_run_counts[run.row];
++                if index >= MAX_RUNS_PER_ROW {
++                    continue;
++                }
++                row_run_counts[run.row] += 1;
++                let key = HighlightKey::ConsoleAnsiHighlight(run.row * MAX_RUNS_PER_ROW + index);
++
++                let byte_column = |character: usize| {
++                    line.char_indices()
++                        .nth(character)
++                        .map(|(byte, _)| byte)
++                        .unwrap_or(line.len())
++                };
++                let start = language::Point::new(run.row as u32, byte_column(run.start) as u32);
++                let end = language::Point::new(run.row as u32, byte_column(run.end) as u32);
++                let range = buffer_snapshot.anchor_after(start)..buffer_snapshot.anchor_before(end);
++
++                let theme = cx.theme().clone();
++                editor.highlight_text_key(
++                    key,
++                    vec![range.clone()],
++                    HighlightStyle {
++                        color: (run.fg != default_fg)
++                            .then(|| terminal_element::convert_color(&run.fg, &theme)),
++                        font_weight: run.bold.then_some(FontWeight::BOLD),
++                        font_style: run.italic.then_some(FontStyle::Italic),
++                        underline: run.underline.then(|| UnderlineStyle {
++                            thickness: px(1.),
++                            color: None,
++                            wavy: false,
++                        }),
++                        ..Default::default()
++                    },
++                    false,
++                    cx,
++                );
++                if run.bg != default_bg {
++                    let bg = run.bg;
++                    editor.highlight_background(
++                        key,
++                        &[range],
++                        move |_, theme| terminal_element::convert_color(&bg, theme),
++                        cx,
++                    );
++                }
++            }
++        });
++    }
++
++    fn snap_to_terminal_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
++        let Some(editor) = self.buffer_editor.clone() else {
++            return;
++        };
++        let cursor = self.terminal_cursor;
++        editor.update(cx, |editor, cx| {
++            editor.change_selections(
++                SelectionEffects::scroll(Autoscroll::fit()),
++                window,
++                cx,
++                |selections| selections.select_ranges([cursor..cursor]),
++            );
++        });
++    }
++
++    fn on_terminal_output(&mut self, window: &mut Window, cx: &mut Context<Self>) {
++        let alt_screen = self.terminal.read(cx).alt_screen_active();
++        if alt_screen != self.buffer_alt_screen {
++            self.buffer_alt_screen = alt_screen;
++            if let Some(editor) = self.buffer_editor.clone() {
++                let editor_focus = editor.focus_handle(cx);
++                let terminal_focus = self.focus_handle.clone();
++                if alt_screen && editor_focus.contains_focused(window, cx) {
++                    window.defer(cx, move |window, cx| window.focus(&terminal_focus, cx));
++                } else if !alt_screen && terminal_focus.is_focused(window) {
++                    window.defer(cx, move |window, cx| window.focus(&editor_focus, cx));
++                }
++            }
++        }
++        self.sync_buffer(window, cx);
++    }
++}
++
+ impl Render for TerminalView {
+     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+         // TODO: this should be moved out of render
+@@ -1455,6 +1836,13 @@ impl Render for TerminalView {
+         let terminal_view_handle = cx.entity();
+ 
+         let focused = self.focus_handle.is_focused(window);
++        self.ensure_buffer_editor(window, cx);
++        let buffer_editor = self.buffer_editor.clone().filter(|_| !self.buffer_alt_screen);
++        let pty_width = buffer_editor.as_ref().and_then(|editor| {
++            let columns = editor.read(cx).visible_column_count()?;
++            let cell_width = self.terminal.read(cx).last_content.terminal_bounds.cell_width;
++            Some(cell_width * (columns + 1e-3).floor().max(1.) as f32)
++        });
+         let content_mode = self.content_mode(window, cx);
+         let content_corner_radii = self.content_background_corner_radii(&content_mode, cx);
+ 
+@@ -1526,6 +1914,7 @@ impl Render for TerminalView {
+                     .child(
+                         div()
+                             .size_full()
++                            .when_some(pty_width, |this, width| this.w(width))
+                             .pt(self.content_top_padding)
+                             .bg(cx.theme().colors().terminal_background)
+                             .rounded_tl(content_corner_radii.top_left)
+@@ -1543,7 +1932,21 @@ impl Render for TerminalView {
+                                 self.mode.clone(),
+                             )),
+                     )
+-                    .when(content_mode.is_scrollable(), |div| {
++                    .when_some(buffer_editor.clone(), |this, editor| {
++                        this.child(
++                            div()
++                                .absolute()
++                                .top_0()
++                                .left_0()
++                                .size_full()
++                                .occlude()
++                                .bg(cx.theme().colors().editor_background)
++                                .child(editor),
++                        )
++                    })
++                    .when(
++                        content_mode.is_scrollable() && buffer_editor.is_none(),
++                        |div| {
+                         let colors = cx.theme().colors();
+                         div.custom_scrollbars(
+                             Scrollbars::for_settings::<TerminalScrollbarSettingsWrapper>()
+@@ -1556,7 +1959,8 @@ impl Render for TerminalView {
+                             window,
+                             cx,
+                         )
+-                    }),
++                    }
++                    ),
+             )
+             .children(self.context_menu.as_ref().map(|(menu, position, _)| {
+                 deferred(
