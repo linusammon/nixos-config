@@ -27,7 +27,7 @@ let
   leader = {
     "space b" = "tab_switcher::Toggle";
     "space e" = "project_panel::ToggleFocus";
-    "space t" = "terminal_panel::ToggleFocus";
+    "space t" = "workspace::NewCenterTerminal";
     "space g" = "git_panel::ToggleFocus";
     "space d" = "diagnostics::Deploy";
     "space p" = "projects::OpenRecent";
@@ -37,6 +37,26 @@ let
 
     "space w v" = "pane::SplitVertical";
     "space w s" = "pane::SplitHorizontal";
+    "space w t" = [
+      "action::Sequence"
+      [
+        [
+          "pane::SplitHorizontal"
+          { mode = "EmptyPane"; }
+        ]
+        "workspace::NewCenterTerminal"
+      ]
+    ];
+    "space w T" = [
+      "action::Sequence"
+      [
+        [
+          "pane::SplitVertical"
+          { mode = "EmptyPane"; }
+        ]
+        "workspace::NewCenterTerminal"
+      ]
+    ];
     "space w n" = "workspace::NewFileSplitHorizontal";
     "space w w" = "workspace::ActivateNextPane";
     "space w H" = "workspace::MovePaneLeft";
