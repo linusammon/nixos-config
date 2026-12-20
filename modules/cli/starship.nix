@@ -9,7 +9,7 @@
     starship = inputs.nix-wrapper-modules.wrappers.starship.wrap {
       inherit pkgs;
       settings = {
-        add_newline = true;
+        add_newline = false;
         format = "$directory$character";
         right_format = "$all";
         command_timeout = 5000;
