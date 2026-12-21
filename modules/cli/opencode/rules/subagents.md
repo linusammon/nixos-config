@@ -15,16 +15,17 @@ Mostly things I said, such as a finding (M1) or a conclusion, that the user want
 - ✅ User: "check M1". I restate M1 standalone, spawn `review-claim`, and report its verdict.
 
 1. Spawn one read-only `review-claim` subagent per claim (parallel). For each, restate the claim so it stands alone with the files it refers to, and pass only that, never my reasoning. Keep the ID I gave it (H1, M1, ...), otherwise assign C1, C2 in order. Each returns a verdict: valid / invalid / partial / unsure, with file:line evidence. The user asking me to check a claim counts as approval to spawn.
-2. Report verdicts to the user first, with the same IDs. Do NOT edit anything yet.
+2. Report verdicts to the user first, with the same IDs, as plain markdown and never in a code block (the panel does not wrap code). Each claim is a list item with sub-bullets. Do NOT edit anything yet. Layout, shown as a code block only so it is visible:
    ```
    Verdicts: <n> claims (<a> valid, <b> invalid, <c> partial, <d> unsure)
 
-   M1  path/file.ts:88
-     Verdict: invalid
-     Evidence: path/file.ts:90 - what the code actually does.
-     Why: one line.
+   - M1  path/file.ts:88
+     - Verdict: invalid
+     - Evidence: path/file.ts:90 - what the code actually does.
+     - Why: one line.
 
    Not checked: <what could not be verified>
+
    Reply e.g. "do H1, drop M1"
    ```
    For invalid and partial claims, say what is actually true. An ID is a label from the original claim, not a new severity rating.

@@ -9,26 +9,30 @@ description: >
 Report findings so the outcome is clear at first glance and each finding reads in seconds. Stable IDs let the user answer "drop M2, do H1".
 
 ## Format
+Write the report as plain markdown in the reply, never inside a code block: Zed's agent panel does not wrap code blocks, so long lines run off screen. The block below is only shown as a code block here so the layout is visible. Each finding is a list item, so text wraps and the structure survives.
+
 ```
 Verdict: issues - <n> findings (<h> H, <m> M, <l> L, <q> Q)
 
-H1  path/file.ts:42
-  Problem in one line.
-  Fix: one line.
+- H1  path/file.ts:42
+  - Problem in one line.
+  - Fix: one line.
 
-M1  path/file.ts:88
-  Problem in one line.
-  Fix: one line.
+- M1  path/file.ts:88
+  - Problem in one line.
+  - Fix: one line.
 
-L1  path/file.ts:12
-  Problem in one line.
-  Fix: one line.
+- L1  path/file.ts:12
+  - Problem in one line.
+  - Fix: one line.
 
-Q1  path/file.ts:30
-  Genuine question, not a suggestion.
+- Q1  path/file.ts:30
+  - Genuine question, not a suggestion.
 
 Not checked: <what was not verified>
+
 Remaining: <what is left, or "nothing">
+
 Reply e.g. "do H1, drop M2"
 ```
 Verdict is `ok`, `issues` or `unsure`. With no findings: `Verdict: ok - 0 findings`.
@@ -36,7 +40,8 @@ Verdict is `ok`, `issues` or `unsure`. With no findings: `Verdict: ok - 0 findin
 ## Rules
 - Verdict and counts first, so the outcome is visible before any detail.
 - Order findings H, then M, then L, then Q. One blank line between findings.
-- Each finding is three lines: ID and location, the problem, the fix. One idea per line, no wrapping paragraphs.
+- Each finding is a list item with the ID and location, then two sub-bullets: the problem and the fix. One idea per sub-bullet. Long lines may wrap.
+- Never put the report, or any prose or list, in a code block.
 - No icons, tables or bold.
 - Severity: H breaks behavior or causes an incident, M works but is fragile (race, missing check, swallowed error), L is minor. Rate honestly.
 - Skip nits the user would call harmless or unlikely. Do not pad with praise.
@@ -48,19 +53,11 @@ Verdict is `ok`, `issues` or `unsure`. With no findings: `Verdict: ok - 0 findin
 
 ## Examples
 - ❌ "I noticed that on line 42 you might not be checking whether the user is null, which could potentially crash."
-- ✅
-  ```
-  H1  src/user.ts:42
-    user can be null after .find().
-    Fix: guard before .email.
-  ```
+- ✅ "H1  src/user.ts:42" as a list item, with the sub-bullets "user can be null after .find()." and "Fix: guard before .email."
 - ❌ "This function does a lot and could be refactored."
-- ✅
-  ```
-  L1  src/sync.ts:88-140
-    one function does validate, normalize and persist.
-    Fix: extract the three.
-  ```
+- ✅ "L1  src/sync.ts:88-140" as a list item, with the sub-bullets "one function does validate, normalize and persist." and "Fix: extract the three."
+- ❌ The whole report wrapped in a code block, with long lines that run off screen.
+- ✅ The same report as plain markdown, where long lines wrap.
 
 ## Exceptions
 Security findings and architectural disagreements get a normal explanation with the reasoning, not a one-liner. Resume the compact format afterwards.
