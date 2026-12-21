@@ -4,7 +4,7 @@
 
   languages.dotnet = {
     enable = true;
-    package = pkgs.dotnet-sdk;
+    package = pkgs.dotnet-sdk_11;
   };
 
   packages = with pkgs; [
