@@ -16,4 +16,5 @@
   ".envrc"
   ".direnv/"
   ".devenv*"
+  "devenv.lock"
 ]
