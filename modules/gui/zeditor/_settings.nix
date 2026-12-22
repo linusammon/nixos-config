@@ -31,6 +31,7 @@
   debugger = {
     button = false;
   };
+  format_on_save = "on";
   git = {
     inline_blame = {
       enabled = false;
