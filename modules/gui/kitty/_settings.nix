@@ -7,14 +7,6 @@
   allow_remote_control = "socket-only";
   listen_on = "unix:@kitty-{kitty_pid}";
 
-  tab_bar_edge = "top";
-  tab_bar_style = "separator";
-  tab_separator = "\"\"";
-  tab_title_template = "\" {index} {title}{' Z' if layout_name == 'stack' else ''} \"";
-  active_tab_font_style = "bold";
-  tab_bar_min_tabs = 1;
-  tab_bar_background = colors.base00;
-
   cursor_shape = "beam";
   cursor_shape_unfocused = "beam";
   cursor_blink_interval = 0;
@@ -29,10 +21,6 @@
   cursor_text_color = colors.base00;
   active_border_color = colors.base0D;
   inactive_border_color = colors.base02;
-  active_tab_background = colors.base02;
-  active_tab_foreground = colors.base07;
-  inactive_tab_background = colors.base00;
-  inactive_tab_foreground = colors.base04;
 
   color0 = colors.base00;
   color1 = colors.base08;
