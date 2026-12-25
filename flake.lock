@@ -1,5 +1,27 @@
 {
   "nodes": {
+    "cordial": {
+      "inputs": {
+        "flake-utils": "flake-utils",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798180174,
+        "narHash": "sha256-IbwSug4FaWKPwFb4yi5VCOiU7CDSBYLXX8e9MOQAMRw=",
+        "ref": "refs/heads/main",
+        "rev": "2cb98c15d9ec44a99c4511d02aa31df52918332d",
+        "revCount": 2365,
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/luohoa97/cordial"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://github.com/luohoa97/cordial"
+      }
+    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -49,6 +71,24 @@
       "original": {
         "owner": "hercules-ci",
         "repo": "flake-parts",
+        "type": "github"
+      }
+    },
+    "flake-utils": {
+      "inputs": {
+        "systems": "systems"
+      },
+      "locked": {
+        "lastModified": 1794427683,
+        "narHash": "sha256-o7ey9gEilsxaifqJWnBDlYSKbNWYQYtKwDyXeZU2kaU=",
+        "owner": "numtide",
+        "repo": "flake-utils",
+        "rev": "cd489559845d81f673a12885576016c65cbe9363",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "repo": "flake-utils",
         "type": "github"
       }
     },
@@ -215,21 +255,6 @@
       "original": {
         "owner": "numtide",
         "repo": "nix-filter",
-        "type": "github"
-      }
-    },
-    "nix-flatpak": {
-      "locked": {
-        "lastModified": 1791644268,
-        "narHash": "sha256-f7Z4PmfnRxf7+37NN48ep+KsQauGtL5REE99pJtMNp8=",
-        "owner": "gmodena",
-        "repo": "nix-flatpak",
-        "rev": "02656785ab214fa1c9655f1beaaf0269eeeec2ca",
-        "type": "github"
-      },
-      "original": {
-        "owner": "gmodena",
-        "repo": "nix-flatpak",
         "type": "github"
       }
     },
@@ -430,12 +455,12 @@
     },
     "root": {
       "inputs": {
+        "cordial": "cordial",
         "disko": "disko",
         "freesmlauncher": "freesmlauncher",
         "impermanence": "impermanence",
         "monique": "monique",
         "nix-citizen": "nix-citizen",
-        "nix-flatpak": "nix-flatpak",
         "nix-index-database": "nix-index-database",
         "nix-secrets": "nix-secrets",
         "nix-shop": "nix-shop",
@@ -443,6 +468,21 @@
         "nixcord": "nixcord",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs"
+      }
+    },
+    "systems": {
+      "locked": {
+        "lastModified": 1791244623,
+        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
       }
     },
     "treefmt-nix": {
