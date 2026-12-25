@@ -1,7 +1,8 @@
 { self, inputs, ... }:
-{
-  packages = self.lib.perSystem (pkgs: {
-    btop = inputs.nix-wrapper-modules.wrappers.btop.wrap {
+let
+  btopPkg =
+    pkgs:
+    inputs.nix-wrapper-modules.wrappers.btop.wrap {
       inherit pkgs;
       themes = import ./_themes.nix { inherit (self.theme) colors; };
       settings = {
@@ -12,9 +13,13 @@
         clock_format = "";
       };
     };
+in
+{
+  packages = self.lib.perSystem (pkgs: {
+    btop = btopPkg pkgs;
   });
 
   modules.nixos.cli.btop = { pkgs, ... }: {
-    environment.systemPackages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.btop ];
+    environment.systemPackages = [ (btopPkg pkgs) ];
   };
 }

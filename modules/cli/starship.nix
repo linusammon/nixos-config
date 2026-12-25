@@ -4,9 +4,10 @@
   lib,
   ...
 }:
-{
-  packages = self.lib.perSystem (pkgs: {
-    starship = inputs.nix-wrapper-modules.wrappers.starship.wrap {
+let
+  starshipPkg =
+    pkgs:
+    inputs.nix-wrapper-modules.wrappers.starship.wrap {
       inherit pkgs;
       settings = {
         add_newline = false;
@@ -23,12 +24,16 @@
         };
       };
     };
+in
+{
+  packages = self.lib.perSystem (pkgs: {
+    starship = starshipPkg pkgs;
   });
 
   modules.nixos.cli.starship =
     { pkgs, ... }:
     let
-      pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.starship;
+      pkg = starshipPkg pkgs;
     in
     {
       environment.systemPackages = [ pkg ];

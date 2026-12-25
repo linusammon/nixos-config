@@ -1,7 +1,8 @@
 { self, inputs, ... }:
-{
-  packages = self.lib.perSystem (pkgs: {
-    qutebrowser = inputs.nix-wrapper-modules.lib.wrapPackage {
+let
+  qutebrowserPkg =
+    pkgs:
+    inputs.nix-wrapper-modules.lib.wrapPackage {
       inherit pkgs;
       package = pkgs.qutebrowser;
       constructFiles.config = {
@@ -13,12 +14,16 @@
         "--qt-flag" = "disable-gpu-compositing";
       };
     };
+in
+{
+  packages = self.lib.perSystem (pkgs: {
+    qutebrowser = qutebrowserPkg pkgs;
   });
 
   modules.nixos.gui.qutebrowser =
     { pkgs, lib, ... }:
     let
-      pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.qutebrowser;
+      pkg = qutebrowserPkg pkgs;
     in
     {
       environment.systemPackages = [ pkg ];

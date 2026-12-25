@@ -4,9 +4,10 @@
   lib,
   ...
 }:
-{
-  packages = self.lib.perSystem (pkgs: {
-    noctalia = inputs.nix-wrapper-modules.lib.wrapPackage {
+let
+  noctaliaPkg =
+    pkgs:
+    inputs.nix-wrapper-modules.lib.wrapPackage {
       inherit pkgs;
       package = pkgs.noctalia;
       env.NOCTALIA_CONFIG_HOME = "${placeholder "out"}/";
@@ -22,12 +23,16 @@
         };
       };
     };
+in
+{
+  packages = self.lib.perSystem (pkgs: {
+    noctalia = noctaliaPkg pkgs;
   });
 
   modules.nixos.gui.noctalia =
     { pkgs, lib, ... }:
     let
-      pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.noctalia;
+      pkg = noctaliaPkg pkgs;
       exe = lib.getExe pkg;
     in
     {

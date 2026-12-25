@@ -3,9 +3,10 @@
   inputs,
   ...
 }:
-{
-  packages = self.lib.perSystem (pkgs: {
-    tmux = inputs.nix-wrapper-modules.wrappers.tmux.wrap {
+let
+  tmuxPkg =
+    pkgs:
+    inputs.nix-wrapper-modules.wrappers.tmux.wrap {
       inherit pkgs;
       prefix = "C-space";
       modeKeys = "vi";
@@ -62,11 +63,15 @@
         set -g popup-border-style "fg=${base03}"
       '';
     };
+in
+{
+  packages = self.lib.perSystem (pkgs: {
+    tmux = tmuxPkg pkgs;
   });
 
   modules.nixos.cli.tmux = { pkgs, ... }: {
     environment.systemPackages = [
-      self.packages.${pkgs.stdenv.hostPlatform.system}.tmux
+      (tmuxPkg pkgs)
     ];
   };
 }

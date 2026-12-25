@@ -1,7 +1,8 @@
 { self, inputs, ... }:
-{
-  packages = self.lib.perSystem (pkgs: {
-    eza = inputs.nix-wrapper-modules.lib.wrapPackage {
+let
+  ezaPkg =
+    pkgs:
+    inputs.nix-wrapper-modules.lib.wrapPackage {
       inherit pkgs;
       package = pkgs.eza;
       flags = {
@@ -12,11 +13,15 @@
         "--time-style" = "+%Y-%m-%d %H:%M";
       };
     };
+in
+{
+  packages = self.lib.perSystem (pkgs: {
+    eza = ezaPkg pkgs;
   });
 
   modules.nixos.cli.eza = { pkgs, ... }: {
     environment = {
-      systemPackages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.eza ];
+      systemPackages = [ (ezaPkg pkgs) ];
 
       shellAliases = {
         ls = "eza";

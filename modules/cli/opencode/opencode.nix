@@ -87,10 +87,10 @@ let
       template = "Load the `review` skill and review the target given in: $ARGUMENTS. If no target was given, review all uncommitted changes: `git diff`, `git diff --cached`, and untracked files from `git status --short`. If there are no uncommitted changes either, do not review anything: say the tree is clean and ask which target to review, offering the last commit, a file or directory, or a branch. Read the full files, not only the diff. Read-only: report findings and edit nothing.";
     };
   };
-in
-{
-  packages = self.lib.perSystem (pkgs: {
-    opencode = inputs.nix-wrapper-modules.wrappers.opencode.wrap {
+
+  opencodePkg =
+    pkgs:
+    inputs.nix-wrapper-modules.wrappers.opencode.wrap {
       inherit pkgs;
       # Drop once anomalyco/opencode#68373 (stream ACP turns started by slash commands) is released.
       package = pkgs.opencode.overrideAttrs (old: {
@@ -117,10 +117,14 @@ in
         inherit agents commands;
       };
     };
+in
+{
+  packages = self.lib.perSystem (pkgs: {
+    opencode = opencodePkg pkgs;
   });
 
   modules.nixos.cli.opencode = { pkgs, ... }: {
-    environment.systemPackages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.opencode ];
+    environment.systemPackages = [ (opencodePkg pkgs) ];
 
     custom.persist.user.directories = [ ".local/share/opencode" ];
   };
