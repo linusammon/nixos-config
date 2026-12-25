@@ -8,7 +8,7 @@
     perSystem =
       f:
       lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
-        system: f (import inputs.nixpkgs { inherit system; })
+        system: f inputs.nixpkgs.legacyPackages.${system}
       );
 
     mkNixos =
