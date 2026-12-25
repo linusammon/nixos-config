@@ -1,7 +1,9 @@
 { inputs, ... }: {
   modules.nixos.gui.games.nix-citizen = { pkgs, ... }: {
+    nixpkgs.overlays = [ inputs.nix-citizen.overlays.default ];
+
     environment.systemPackages = [
-      inputs.nix-citizen.packages.${pkgs.stdenv.hostPlatform.system}.rsi-launcher
+      pkgs.rsi-launcher
     ];
   };
 }
