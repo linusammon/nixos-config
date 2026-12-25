@@ -5,6 +5,8 @@
       with self.modules.nixos;
       with self.lib;
       [
+        gui.zeditor
+
         (collect cli { })
         (collect system {
           exclude = [
