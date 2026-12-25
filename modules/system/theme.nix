@@ -33,10 +33,15 @@
         ];
     };
 
-    cursor = {
+    cursor = rec {
       size = 22;
       name = "Bibata-Modern-Ice";
-      package = pkgs: pkgs.bibata-cursors;
+      package =
+        pkgs:
+        pkgs.runCommand name { } ''
+          mkdir -p $out/share/icons
+          cp -r ${pkgs.bibata-cursors}/share/icons/${name} $out/share/icons
+        '';
     };
   };
 }
