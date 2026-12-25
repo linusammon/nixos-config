@@ -4,6 +4,8 @@
 
     system.stateVersion = config.system.nixos.release;
 
+    documentation.nixos.enable = false;
+
     nix = {
       channel.enable = false;
       settings = {
