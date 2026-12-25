@@ -10,7 +10,6 @@
     prettier
     statix
     taplo
-    vulnix
     yaml-language-server
   ];
 }
