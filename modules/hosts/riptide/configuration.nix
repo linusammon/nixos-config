@@ -8,6 +8,9 @@
         (collect gui { })
         (collect cli { })
         (collect system { })
+        (collect data { })
+
+        games.steam
 
         hardware.usb
         hardware.disk.nvme

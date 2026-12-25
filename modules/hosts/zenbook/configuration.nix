@@ -5,7 +5,7 @@
       with self.modules.nixos;
       with self.lib;
       [
-        (collect gui { exclude = [ "games" ]; })
+        (collect gui { })
         (collect cli { })
         (collect system { })
 
