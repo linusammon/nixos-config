@@ -5,6 +5,7 @@
       with self.modules.nixos;
       with self.lib;
       [
+        gui.fonts
         gui.zeditor
 
         (collect cli { })
