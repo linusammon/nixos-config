@@ -34,6 +34,7 @@ let
     "space i" = "agent::ToggleFocus";
     "space I" = "multi_workspace::ToggleWorkspaceSidebar";
     "space n" = "agent::NewThread";
+    "space x" = "pane::CloseActiveItem";
 
     "space w v" = "pane::SplitVertical";
     "space w s" = "pane::SplitHorizontal";
@@ -84,12 +85,47 @@ in
     };
   }
   {
-    context = "Editor && mode == full";
-    bindings."ctrl-." = "pane::CloseActiveItem";
-  }
-  {
     context = "CommitEditor > Editor";
     bindings = paneNav;
+  }
+  {
+    context = "(Picker || menu) && !Editor";
+    bindings = {
+      "j" = "menu::SelectNext";
+      "k" = "menu::SelectPrevious";
+      "g g" = "menu::SelectFirst";
+      "g e" = "menu::SelectLast";
+    };
+  }
+  {
+    context = "menu && !Editor";
+    bindings = {
+      "h" = "menu::SelectParent";
+      "l" = "menu::SelectChild";
+    };
+  }
+  {
+    context = "Picker > Editor";
+    bindings = {
+      "tab" = "menu::SelectNext";
+      "shift-tab" = "menu::SelectPrevious";
+    };
+  }
+  {
+    context = "TabSwitcher";
+    bindings."d" = "tab_switcher::CloseSelectedItem";
+  }
+  {
+    context = "MarkdownPreview";
+    bindings = paneNav // {
+      "j" = "markdown::ScrollDown";
+      "k" = "markdown::ScrollUp";
+      "g e" = "markdown::ScrollToBottom";
+    };
+  }
+  {
+    context = "GitGraph && !GitGraphSearchBar";
+    bindings."g e" = "menu::SelectLast";
   }
   {
     context = "ProjectPanel && not_editing";
@@ -101,34 +137,50 @@ in
       "a" = "project_panel::NewFile";
       "A" = "project_panel::NewDirectory";
       "r" = "project_panel::Rename";
-      "d" = "project_panel::Delete";
+      "d" = [
+        "project_panel::Trash"
+        { skip_prompt = false; }
+      ];
+      "u" = "project_panel::Undo";
+      "U" = "project_panel::Redo";
+      "g e" = "menu::SelectLast";
       "y" = "project_panel::Copy";
       "x" = "project_panel::Cut";
       "p" = "project_panel::Paste";
       "/" = "project_panel::NewSearchInDirectory";
-      "ctrl-." = "workspace::ToggleLeftDock";
+      "space x" = "workspace::ToggleLeftDock";
+    };
+  }
+  {
+    context = "GitPanel && (ChangesList || HistoryList) && !GitBranchSelector && !GitRepositorySelector";
+    bindings = paneNav // {
+      "g g" = "menu::SelectFirst";
+      "g e" = "menu::SelectLast";
+      "shift-h" = "git_panel::ActivateChangesTab";
+      "shift-l" = "git_panel::ActivateHistoryTab";
+      "space x" = "workspace::ToggleLeftDock";
     };
   }
   {
     context = "GitPanel && ChangesList && !GitBranchSelector && !GitRepositorySelector";
-    bindings = paneNav // {
+    bindings = {
       "j" = "git_panel::NextEntry";
       "k" = "git_panel::PreviousEntry";
       "h" = "git_panel::CollapseSelectedEntry";
       "l" = "git_panel::ExpandSelectedEntry";
       "enter" = "menu::Confirm";
-      "s" = "git::ToggleStaged";
-      "a" = "git::StageAll";
-      "A" = "git::UnstageAll";
-      "c" = "git_panel::FocusEditor";
-      "d" = [
+      "g shift-o" = "git::ToggleStaged";
+      "g u" = "git::StageFile";
+      "g shift-u" = "git::UnstageFile";
+      "g shift-r" = [
         "git::RestoreFile"
         { skip_prompt = false; }
       ];
+      "a" = "git::StageAll";
+      "A" = "git::UnstageAll";
       "f" = "git::Fetch";
       "p" = "git::Pull";
       "P" = "git::Push";
-      "ctrl-." = "workspace::ToggleLeftDock";
     };
   }
   {
@@ -141,19 +193,19 @@ in
       "enter" = "menu::Confirm";
       "n" = "agents_sidebar::NewThreadInGroup";
       "/" = "agents_sidebar::FocusSidebarFilter";
-      "g" = "agents_sidebar::ToggleThreadHistory";
+      "t" = "agents_sidebar::ToggleThreadHistory";
+      "g g" = "menu::SelectFirst";
+      "g e" = "menu::SelectLast";
       "r" = "agent::RenameSelectedThread";
       "x" = "agent::ArchiveSelectedThread";
       "d" = "agent::RemoveSelectedThread";
       "ctrl-h" = "multi_workspace::FocusWorkspaceSidebar";
-      "ctrl-." = "multi_workspace::ToggleWorkspaceSidebar";
+      "space x" = "multi_workspace::ToggleWorkspaceSidebar";
     };
   }
   {
     context = "AcpThread || ThreadHistory || ThreadsArchiveView";
-    bindings = rightDockResize // {
-      "ctrl-." = "workspace::ToggleRightDock";
-    };
+    bindings = rightDockResize;
   }
   {
     context = "AcpThread && !Editor";
@@ -163,13 +215,13 @@ in
       "ctrl-d" = "agent::ScrollOutputPageDown";
       "ctrl-u" = "agent::ScrollOutputPageUp";
       "g g" = "agent::ScrollOutputToTop";
+      "g e" = "agent::ScrollOutputToBottom";
       "shift-g" = "agent::ScrollOutputToBottom";
     };
   }
   {
     context = "AcpThread > Editor";
     bindings = paneNav // rightDockResize // {
-      "ctrl-." = "workspace::ToggleRightDock";
       "ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
     };
   }
@@ -177,6 +229,7 @@ in
     context = "AcpThread > Editor && vim_mode == helix_normal";
     bindings = {
       "escape" = "editor::Cancel";
+      "space x" = "workspace::ToggleRightDock";
       "space m" = "agent::CycleModeSelector";
       "space M" = "agent::ToggleModelSelector";
       "shift-j" = "agent::ScrollOutputLineDown";
@@ -189,8 +242,11 @@ in
     bindings = paneNav // {
       "ctrl-o" = "agents_sidebar::ToggleThreadSwitcher";
       "ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
-      "ctrl-." = "workspace::ToggleRightDock";
     };
+  }
+  {
+    context = "(AgentPanel || AcpThread || ThreadHistory || ThreadsArchiveView) && !Editor && !Terminal";
+    bindings."space x" = "workspace::ToggleRightDock";
   }
   {
     context = "Terminal";
@@ -201,7 +257,6 @@ in
       "ctrl-shift-u" = "terminal::ScrollPageUp";
       "ctrl-shift-g" = "terminal::ScrollToBottom";
       "ctrl-shift-space" = "terminal::ToggleViMode";
-      "ctrl-." = "workspace::ToggleBottomDock";
     };
   }
 ]
