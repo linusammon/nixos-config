@@ -13,9 +13,17 @@ let
     |> lib.filter (lib.hasSuffix ".md")
     |> map (file: "${liveDir}/rules/${file}");
 
-  skillNames = lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./skills));
+  skillNames = lib.attrNames (
+    lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./skills)
+  );
 
-  deny = actions: map (action: { inherit action; resource = "*"; effect = "deny"; }) actions;
+  deny =
+    actions:
+    map (action: {
+      inherit action;
+      resource = "*";
+      effect = "deny";
+    }) actions;
 
   rules =
     action: effect: resources:
@@ -49,31 +57,25 @@ let
     ];
 
   agents = {
-    review-claim = {
-      description = "Read-only. Checks one review claim about code against the actual code and returns a verdict (valid / invalid / partial / unsure) with file:line evidence. Use one per review point.";
+    review = {
+      description = "Read-only independent review of a finished change. Give it the requirements and the diff or file list, never the author's reasoning.";
       mode = "subagent";
-      system = builtins.readFile ./agents/review-claim.md;
-      permissions = deny [ "edit" "shell" "subagent" ];
+      model = "github-copilot/gpt-6.3-astra#high";
+      system = builtins.readFile ./agents/review.md;
+      permissions = deny [
+        "edit"
+        "subagent"
+      ];
     };
-
-    review-change = {
-      description = "Read-only independent check of a finished change. Give it the requirements and the diff or file list, not the author's reasoning. Returns findings in severity order with file:line evidence and an overall verdict (ok / issues / unsure).";
+    verify = {
+      description = "Read-only check of one claim or review finding. Give it the claim and its files, never the author's reasoning. Returns a verdict with file:line evidence.";
       mode = "subagent";
-      system = builtins.readFile ./agents/review-change.md;
-      permissions = deny [ "edit" "subagent" ];
-    };
-
-    implement-piece = {
-      description = "Implements one assigned piece of a larger task. Give it the goal, the exact files, the conventions and the constraints. Edits only those files, makes the minimal change, never commits, pushes or stages, and reports what changed and what was not verified.";
-      mode = "subagent";
-      system = builtins.readFile ./agents/implement-piece.md;
-      permissions =
-        deny [ "subagent" ]
-        ++ map (resource: {
-          action = "shell";
-          inherit resource;
-          effect = "deny";
-        }) [ "git commit *" "git push *" "git add *" "git rebase *" "git reset *" ];
+      model = "github-copilot/kimi-k3.1-pro#high";
+      system = builtins.readFile ./agents/verify.md;
+      permissions = deny [
+        "edit"
+        "subagent"
+      ];
     };
   };
   commands = {
@@ -81,7 +83,6 @@ let
       description = "Propose commit message(s) for the current changes";
       template = "Load the `commit` skill and propose commit message(s) for the current changes. Follow the git rules: check `git status` and `git diff --staged` first, propose only, do not stage or commit. $ARGUMENTS";
     };
-
     review = {
       description = "Review code changes and report findings";
       template = "Load the `review` skill and review the target given in: $ARGUMENTS. If no target was given, review all uncommitted changes: `git diff`, `git diff --cached`, and untracked files from `git status --short`. If there are no uncommitted changes either, do not review anything: say the tree is clean and ask which target to review, offering the last commit, a file or directory, or a branch. Read the full files, not only the diff. Read-only: report findings and edit nothing.";

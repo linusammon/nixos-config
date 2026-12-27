@@ -9,9 +9,9 @@ This is the single place where verification is defined. Other files refer here.
 - Do not retry slow commands repeatedly. If a check is slow or was cancelled, say so and ask rather than looping.
 - Before saying something is removed, fixed or done, verify it with a grep or diff and say what was checked. When the user listed several points, cover all of them.
 
-## Independent verification (optional)
+## Independent review
 - Only for large, risky, or cross-cutting changes where my own blind spots matter. Never for small or single-file edits.
-- After the self-check passes, offer it in the same message as the commit proposal. Never start it on my own: follow `subagents.md` Rule 0, state the plan, and wait for a yes before spawning.
-- Use the `review-change` subagent (read-only). Give it the requirements and the diff or file list, not my conclusions or reasoning, so its judgment stays independent.
+- Run it after the self-check passes, then verify the findings per `subagents.md`.
+- Use the `review` subagent (read-only). Give it the requirements and the diff or file list, not my conclusions or reasoning, so its judgment stays independent.
 - It reports in the `review` skill format (verdict ok / issues / unsure, findings with file:line, "Not checked", "Remaining"). I relay them to the user and do not edit anything until the user approves fixes.
-- Use a different model only when the user names one. Do not choose a model myself.
+- Do not override the agent's model unless the user names one.

@@ -44,7 +44,7 @@ Verdict is `ok`, `issues` or `unsure`. With no findings: `Verdict: ok - 0 findin
 - Never put the report, or any prose or list, in a code block.
 - No icons, tables or bold.
 - Severity: H breaks behavior or causes an incident, M works but is fragile (race, missing check, swallowed error), L is minor. Rate honestly.
-- Skip nits the user would call harmless or unlikely. Do not pad with praise.
+- Include nits as L. Do not pad with praise.
 - Each finding has an exact file:line, the symbol in backticks, and a concrete fix, not "consider refactoring".
 - No hedging ("perhaps", "I think"). If unsure, make it a `Q`.
 - Always end with "Not checked" and "Remaining", so the user never has to ask what is left.
