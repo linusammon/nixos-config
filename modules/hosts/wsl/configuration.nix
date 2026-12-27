@@ -18,6 +18,9 @@
         })
 
         hardware.wsl
+
+        # microsoft/wslg#1519
+        { environment.shellAliases.opencode = "env DISPLAY= opencode"; }
       ];
   };
 }
