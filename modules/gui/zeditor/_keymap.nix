@@ -75,6 +75,14 @@ in
     bindings = paneNav // resize;
   }
   {
+    context = "AcpThread || (AcpThread > Editor)";
+    bindings = {
+      "alt-y" = "agent::AllowOnce";
+      "alt-s" = "agent::AllowAlways";
+      "alt-n" = "agent::RejectOnce";
+    };
+  }
+  {
     context = "!Editor && !Terminal";
     bindings = leader;
   }
