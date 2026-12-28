@@ -9,5 +9,7 @@
         enable = true;
         defaultUser = args.user;
       };
+
+      networking.firewall.enable = false;
     };
 }
