@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# OpenCode runs this as the shell, as `sandbox-shell -c <command>`.
+if [[ -z ${OPENCODE_SANDBOX-} || -z ${OPENCODE_SANDBOX_FILTER-} ]]; then
+  echo "sandbox: no sandbox settings, refusing to run" >&2
+  exit 126
+fi
+eval "args=($OPENCODE_SANDBOX)"
+args[2]=$PWD
+# bwrap reads the system call filter from descriptor 3.
+exec "${args[@]}" "$2" 3<"$OPENCODE_SANDBOX_FILTER"

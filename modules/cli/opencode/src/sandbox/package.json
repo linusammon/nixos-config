@@ -1,0 +1,5 @@
+{
+  "name": "opencode-sandbox",
+  "type": "module",
+  "exports": { ".": "./index.ts" }
+}
