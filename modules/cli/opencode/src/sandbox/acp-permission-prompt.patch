@@ -1,0 +1,91 @@
+diff --git a/packages/cli/src/acp/elicitation.ts b/packages/cli/src/acp/elicitation.ts
+index 9dfcf97..8d3f545 100644
+--- a/packages/cli/src/acp/elicitation.ts
++++ b/packages/cli/src/acp/elicitation.ts
+@@ -22,6 +22,8 @@ const ElicitedKind = Schema.Struct({ kind: Schema.Literals([QuestionKind, "webse
+ const Credential = /password|passphrase|secret|token|api[_ -]?key|credential|private[_ -]?key/i
+ const ToolSource = Schema.Struct({ tool: Schema.Struct({ id: Schema.String }) })
+ 
++type Target = Omit<Input, "requestedSchema" | "toolCallSent">
++
+ type Input = {
+   readonly client: OpenCodeClient
+   readonly connection: ACPConnection.Interface
+@@ -97,7 +99,7 @@ export const ask = Effect.fnUntraced(function* (input: Input) {
+   return answer(input.form, response) ?? "cancel"
+ })
+ 
+-export function respond(input: Input, outcome: Form.Answer | "cancel") {
++export function respond(input: Target, outcome: Form.Answer | "cancel") {
+   if (outcome === "cancel") return cancel(input.client, input.form)
+   return input.client.session.form
+     .reply({ sessionID: input.form.sessionID, formID: input.form.id, answer: outcome })
+@@ -232,3 +234,41 @@ function customKey(field: SelectField) {
+ }
+ 
+ export * as ACPElicitation from "./elicitation"
++
++const PermissionKinds = { deny: "reject_once", once: "allow_once", session: "allow_always" } as const
++
++ */
++export function permissionOptions(form: AskedForm) {
++  if (form.metadata?.kind !== QuestionKind || form.metadata.prompt !== "permission" || form.fields.length !== 1)
++    return undefined
++  const field = form.fields[0]
++  if (field.type !== "string" || field.custom || field.hidden || !field.options?.length) return undefined
++  const options = field.options.flatMap((option) => {
++    const kind = Object.entries(PermissionKinds).find(([value]) => value === option.value)?.[1]
++    return kind ? [{ optionId: option.value, kind, name: option.label }] : []
++  })
++  if (options.length !== field.options.length) return undefined
++  return { key: field.key, description: field.description, options }
++}
++
++export const askPermission = Effect.fnUntraced(function* (
++  input: Target,
++  buttons: NonNullable<ReturnType<typeof permissionOptions>>,
++) {
++  const result = yield* input.connection.requestPermission({
++    sessionId: input.clientSessionID,
++    toolCall: {
++      toolCallId: ACPChild.toolCallID(input.child, input.form.id),
++      title: ACPChild.prefixTitle(input.child, input.form.title),
++      kind: "other",
++      status: "pending",
++      ...(buttons.description
++        ? { content: [{ type: "content" as const, content: { type: "text" as const, text: buttons.description } }] }
++        : {}),
++      ...(input.child ? { _meta: ACPChild.meta(input.child) } : {}),
++    },
++    options: buttons.options,
++  })
++  if (result.outcome.outcome !== "selected") return "cancel"
++  return { [buttons.key]: result.outcome.optionId }
++})
+diff --git a/packages/cli/src/acp/turn.ts b/packages/cli/src/acp/turn.ts
+index 450ecaf..9c2904c 100644
+--- a/packages/cli/src/acp/turn.ts
++++ b/packages/cli/src/acp/turn.ts
+@@ -201,6 +201,22 @@ export const make = Effect.fnUntraced(function* (input: {
+       }
+       case "FormAsk":
+         return Effect.gen(function* () {
++          const target = {
++            client: input.client,
++            connection: input.connection,
++            form: output.form,
++            clientSessionID: turn.ctx.sessionID,
++            child: output.child,
++          }
++          const buttons = ACPElicitation.permissionOptions(output.form)
++          if (buttons)
++            return yield* queueAsk(
++              turn,
++              output.form.id,
++              ACPElicitation.askPermission(target, buttons),
++              "cancel",
++              (outcome) => ACPElicitation.respond(target, outcome),
++            )
+           const capabilities = yield* Ref.get(input.capabilities)
+           const requestedSchema = ACPElicitation.requestedSchema(output.form, capabilities)
+           if (!requestedSchema) return yield* ACPElicitation.cancelUnshown(input.client, output.form)

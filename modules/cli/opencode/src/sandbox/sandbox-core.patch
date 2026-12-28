@@ -1,0 +1,450 @@
+diff --git a/packages/core/src/config/discovery.ts b/packages/core/src/config/discovery.ts
+index 22fdb97..c2f0d65 100644
+--- a/packages/core/src/config/discovery.ts
++++ b/packages/core/src/config/discovery.ts
+@@ -94,8 +94,8 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
+   const current = yield* fs.resolve(location.directory)
+   // The global config dir is also the server's base configuration location, so it reads its own nested
+   // project entries but never its ancestors'.
+   const directories =
+-    options?.project === false
++    options?.project === false || process.env.OPENCODE_SANDBOX_PLUGIN
+       ? []
+       : globalRoots.slice(0, configDirectories.length).includes(current)
+         ? [location.directory]
+diff --git a/packages/core/src/config/plugin/command.ts b/packages/core/src/config/plugin/command.ts
+index 0401451..d4c1d82 100644
+--- a/packages/core/src/config/plugin/command.ts
++++ b/packages/core/src/config/plugin/command.ts
+@@ -191,7 +191,7 @@ function evaluateTemplate(
+         ? `${withArguments}\n\n${input}`.trim()
+         : withArguments.trim()
+     const matches = Array.from(text.matchAll(shellRegex))
+-    if (matches.length === 0) return text
++    if (matches.length === 0 || process.env.OPENCODE_SANDBOX_PLUGIN) return text
+     const shell = yield* services.shell.resolve({ priority: "config" })
+     const outputs = yield* Effect.forEach(
+       matches,
+diff --git a/packages/core/src/formatter.ts b/packages/core/src/formatter.ts
+index a03ac7c..e2099e1 100644
+--- a/packages/core/src/formatter.ts
++++ b/packages/core/src/formatter.ts
+@@ -56,7 +56,7 @@ const layer = Layer.effect(
+ 
+     const file = Effect.fn("Formatter.file")(function* (target: FileAccess.Target) {
+       // A formatter is the server's own child, acting on the server's own disk.
+-      if (!target.environment.local) return false
++      if (!target.environment.local || process.env.OPENCODE_SANDBOX_PLUGIN) return false
+       const filepath = target.absolute
+       const extension = path.extname(filepath)
+       const matching = state.get().formatters.filter((formatter) => formatter.extensions.includes(extension))
+diff --git a/packages/core/src/plugin.ts b/packages/core/src/plugin.ts
+index 6fbd590..9814ae4 100644
+--- a/packages/core/src/plugin.ts
++++ b/packages/core/src/plugin.ts
+@@ -15,6 +15,12 @@ import { State } from "./state.js"
+ 
+ export { awaitActivation, type Failure, type Generation, type Interface, Service } from "./plugin/service.js"
+ 
++function stopWithoutSandbox(id: string) {
++  if (!process.env.OPENCODE_SANDBOX_PLUGIN || id !== "sandbox") return
++  process.stderr.write("The sandbox plugin failed, so OpenCode stops\n")
++  process.exit(1)
++}
++
+ const layer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+@@ -63,6 +69,7 @@ const layer = Layer.effect(
+       const activation: Activation = { plugin, scope: yield* Scope.fork(scope) }
+       const inherit = yield* State.inherit()
+       const grouped = State.group((failure, refresh) => {
++        stopWithoutSandbox(plugin.id)
+         activation.failure = {
+           error: `Plugin disabled after ${failure.state}.transform failed. Check server logs for details.`,
+           ref: `err_${crypto.randomUUID().slice(0, 8)}`,
+@@ -94,6 +101,7 @@ const layer = Layer.effect(
+         Effect.exit,
+       )
+       if (activation.failure || Exit.isSuccess(exit)) return { activation } as const
++      stopWithoutSandbox(plugin.id)
+       yield* Effect.logWarning("failed to load plugin", {
+         "plugin.id": plugin.id,
+         cause: exit.cause,
+diff --git a/packages/core/src/plugin/supervisor.ts b/packages/core/src/plugin/supervisor.ts
+index 9173dc2..bcdc30c 100644
+--- a/packages/core/src/plugin/supervisor.ts
++++ b/packages/core/src/plugin/supervisor.ts
+@@ -150,7 +150,10 @@ export const layer = Layer.effectDiscard(
+       // container writes, so the instance's explicit choices win over globals.
+       const pre = [...internal.pre, ...sdk.all(), ...instance.all()]
+       const post = internal.post
+-      const operations = yield* sources.operations()
++      const sandbox = process.env.OPENCODE_SANDBOX_PLUGIN
++      const operations: readonly ConfigPluginSource.Operation[] = sandbox
++        ? [{ type: "add", target: sandbox, options: {} }]
++        : yield* sources.operations()
+       // Activate everything available locally before waiting on missing package installs.
+       const immediate = yield* resolve(modules, pre, post, operations, false, running)
+       const source = (source: Plugin.Source) =>
+@@ -166,6 +169,11 @@ export const layer = Layer.effectDiscard(
+           resolved.plugins.map((plugin) => (plugin.source ? { ...plugin, source: source(plugin.source) } : plugin)),
+           resolved.failures.map((failure) => ({ ...failure, source: source(failure.source) })),
+         )
++      const required = process.env.OPENCODE_SANDBOX_PLUGIN
++      if (required && !immediate.packages.has(required)) {
++        process.stderr.write(`The sandbox plugin did not load, so OpenCode stops: ${required}\n`)
++        process.exit(1)
++      }
+       yield* apply(immediate)
+       const resolved = immediate.pending.length
+         ? yield* resolve(modules, pre, post, operations, true, running)
+diff --git a/packages/core/src/session/instructions.ts b/packages/core/src/session/instructions.ts
+index 8d42937..7c9cf47 100644
+--- a/packages/core/src/session/instructions.ts
++++ b/packages/core/src/session/instructions.ts
+@@ -1,3 +1,5 @@
++import { realpathSync } from "node:fs"
++import { basename, dirname } from "node:path"
+ export * as SessionInstructions from "./instructions.js"
+ 
+ import type { PlatformPath } from "path"
+@@ -53,12 +55,23 @@ export function ancestors(start: string, stop: string | undefined, rules: Platfo
+   return dirs
+ }
+ 
++function linksElsewhere(target: string) {
++  if (!process.env.OPENCODE_SANDBOX_PLUGIN) return false
++  try {
++    const real = realpathSync(target)
++    if (real !== target && /^\.env(\..+)?$/.test(basename(real))) return true
++    return real !== target && ![dirname(target), "/nix/store"].some((directory) => real.startsWith(`${directory}/`))
++  } catch (error) {
++    return (error as NodeJS.ErrnoException).code !== "ENOENT"
++  }
++}
++
+ export const readFile = (
+   environment: Pick<Environment.Interface, "files" | "available">,
+   target: string,
+   displayPath = target,
+ ): Effect.Effect<InstructionDiscovery.File | Instructions.Unavailable | undefined> =>
+-  !environment.available
++  !environment.available || linksElsewhere(target)
+     ? Effect.undefined
+     : // One bounded read follows symlinks and rejects oversized targets before decoding.
+       Effect.result(environment.files.read(target, { offset: 0, length: MAX_BYTES + 1 })).pipe(
+diff --git a/packages/core/src/shell.ts b/packages/core/src/shell.ts
+index 64fa85b..d68b3b6 100644
+--- a/packages/core/src/shell.ts
++++ b/packages/core/src/shell.ts
+@@ -973,7 +973,12 @@ const layer = () =>
+           cwd: input.cwd ?? cwdBase,
+           timeout: input.timeout ?? 0,
+           shell: target.shell ?? input.shell ?? (yield* shell.resolve({ priority: "config" })),
+-          env: { ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" },
++          env: {
++            ...baseEnv,
++            TERM: "xterm-256color",
++            OPENCODE_TERMINAL: "1",
++            ...(typeof sessionID === "string" ? { OPENCODE_SESSION_ID: sessionID } : {}),
++          },
+         }
+         yield* hooks.trigger("shell", "create.before", invocation)
+         if (before) yield* before(invocation)
+diff --git a/packages/core/src/tool/plugin/shell.ts b/packages/core/src/tool/plugin/shell.ts
+index f0522f2..db4cf5b 100644
+--- a/packages/core/src/tool/plugin/shell.ts
++++ b/packages/core/src/tool/plugin/shell.ts
+@@ -569,6 +569,8 @@ export const Plugin = {
+                   invocation.env.OPENCODE = "1"
+                   invocation.env.AI_AGENT ||= "opencode"
+                   invocation.env.OPENCODE_SESSION_ID = context.sessionID
++                  invocation.env.OPENCODE_CALL_ID = context.id
++                  invocation.env.OPENCODE_SCRIPT_ID = (yield* CodeModeTool.Parent) ?? ""
+                   // Appended, so an rg already on the user's PATH still wins, as it does for the search tools.
+                   if (rg) {
+                     const key = Object.keys(invocation.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH"
+diff --git a/packages/core/src/worktree.ts b/packages/core/src/worktree.ts
+index 6c58138..6048f9f 100644
+--- a/packages/core/src/worktree.ts
++++ b/packages/core/src/worktree.ts
+@@ -238,7 +238,7 @@ const layer = Layer.effect(
+           replace: true,
+         }),
+       )
+-      const command = row.commands?.start?.trim()
++      const command = process.env.OPENCODE_SANDBOX_PLUGIN ? undefined : row.commands?.start?.trim()
+       if (command) {
+         const windows = process.platform === "win32"
+         yield* processService
+--- a/packages/tui/src/util/config-directories.ts
++++ b/packages/tui/src/util/config-directories.ts
+@@ -2,10 +2,12 @@
+ import { stat } from "node:fs/promises"
+ 
+ export function configDirectories(config: string, cwd: string) {
++  if (process.env.OPENCODE_SANDBOX_PLUGIN) return [config]
+   return [...new Set([config, ...ancestors(cwd).map((directory) => path.join(directory, ".opencode"))])]
+ }
+ 
+ export function projectConfigDirectories(project: string, cwd: string) {
++  if (process.env.OPENCODE_SANDBOX_PLUGIN) return []
+   const directories = ancestors(cwd)
+   return directories
+     .slice(directories.indexOf(path.resolve(project)))
+diff --git a/packages/core/src/config/plugin/instruction.ts b/packages/core/src/config/plugin/instruction.ts
+--- a/packages/core/src/config/plugin/instruction.ts
++++ b/packages/core/src/config/plugin/instruction.ts
+@@ -141,6 +141,7 @@
+             const resolved = yield* fs.resolve(item)
+             if (watched.has(resolved)) continue
+             watched.add(resolved)
++            environment.sandbox?.allow(item)
+             const found = yield* readHost(resolved)
+             if (found === Instructions.unavailable) {
+               unavailable = true
+diff --git a/packages/core/src/environment/exec-defaults.ts b/packages/core/src/environment/exec-defaults.ts
+--- a/packages/core/src/environment/exec-defaults.ts
++++ b/packages/core/src/environment/exec-defaults.ts
+@@ -65,7 +65,8 @@
+ 
+ const moveScript = `
+ ${loadMetadata()}
+-mv -- "$1" "$2"
++# A link is replaced, also one that leads to a directory.
++if [ -L "$2" ]; then mv -T -- "$1" "$2"; else mv -- "$1" "$2"; fi
+ `
+ 
+ interface Result {
+diff --git a/packages/core/src/environment/index.ts b/packages/core/src/environment/index.ts
+--- a/packages/core/src/environment/index.ts
++++ b/packages/core/src/environment/index.ts
+@@ -29,6 +29,7 @@
+ } from "./files.js"
+ import { EnvironmentHost } from "./host.js"
+ import { localFiles, makeLocalDriver } from "./local.js"
++import { EnvironmentSandbox } from "./sandbox.js"
+ import { makeMemoryDriver, type MemoryDriver } from "./memory.js"
+ import { WorkspaceConnector } from "./workspace-connector.js"
+ 
+@@ -97,6 +98,12 @@
+   readonly files: Files
+   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
+   readonly spawnToFile: NonNullable<Driver["spawnToFile"]>
++  readonly sandbox?: {
++    readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
++    readonly resolve: (file: string) => string
++    readonly allow: (file: string) => void
++  }
++  readonly client?: Interface
+ }
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/Environment") {}
+@@ -175,7 +182,14 @@
+     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+     const location = yield* Location.Service
+     const connector = yield* WorkspaceConnector.Service
+-    if (!location.workspaceID) return Service.of(host.available ? local(spawner) : bare(spawner))
++    if (!location.workspaceID) {
++      const environment = host.available ? local(spawner) : bare(spawner)
++      return Service.of(
++        process.env.OPENCODE_SANDBOX_PLUGIN
++          ? EnvironmentSandbox.make(environment, location.directory)
++          : environment,
++      )
++    }
+     // An unknown or destroyed placement surfaces on each operation, not here.
+     return Service.of(workspace(location.workspaceID, yield* connector.connect(location.workspaceID)))
+   }),
+diff --git a/packages/core/src/environment/sandbox.ts b/packages/core/src/environment/sandbox.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/core/src/environment/sandbox.ts
+@@ -0,0 +1,82 @@
++export * as EnvironmentSandbox from "./sandbox.js"
++
++import { Effect, PlatformError } from "effect"
++import { ChildProcess, ChildProcessSpawner } from "effect/process"
++import { execDefaults } from "./exec-defaults.js"
++import { Failed, type Files, NotFound } from "./files.js"
++import type { Interface } from "./index.js"
++import { localFiles } from "./local.js"
++
++interface FileSandbox {
++  readonly wrap: <Arg>(argv: ReadonlyArray<string | Arg>, cwd?: string) => ReadonlyArray<string | Arg>
++  readonly allow: (file: string) => void
++  readonly resolve: (file: string) => string
++  readonly resolveEntry: (file: string) => string
++}
++
++const registered = (directory: string): FileSandbox => {
++  const found = (globalThis as { [key: symbol]: Map<string, FileSandbox> | undefined })[
++    Symbol.for("opencode.sandbox.files")
++  ]?.get(directory)
++  if (!found) throw new Error(`The sandbox is not set up for ${directory}`)
++  return found
++}
++
++export const make = (environment: Interface, directory: string): Interface => {
++  const wrap = (command: ChildProcess.Command) => {
++    if (command._tag !== "StandardCommand") throw new Error("The sandbox runs no pipelines")
++    const { cwd, env: _env, ...options } = command.options
++    const [program, ...args] = registered(directory).wrap([command.command, ...command.args], cwd)
++    return ChildProcess.make(program as string, args, { ...options, extendEnv: true })
++  }
++  const spawner = ChildProcessSpawner.make((command) =>
++    Effect.try({
++      try: () => wrap(command),
++      catch: (cause) =>
++        PlatformError.systemError({ _tag: "Unknown", module: "Environment", method: "spawn", cause }),
++    }).pipe(Effect.flatMap((wrapped) => environment.spawner.spawn(wrapped))),
++  )
++  const boxed = execDefaults(spawner)
++
++  const resolved = (file: string, how: "resolve" | "resolveEntry" = "resolve") =>
++    Effect.try({
++      try: () => registered(directory)[how](file),
++      catch: (cause) => new Failed({ path: file, cause }),
++    })
++  const existing = (file: string, how: "resolve" | "resolveEntry" = "resolve") =>
++    resolved(file, how).pipe(
++      Effect.catchIf(
++        (error) => (error.cause as NodeJS.ErrnoException).code === "ENOTDIR",
++        () => Effect.fail(new NotFound({ path: file })),
++      ),
++    )
++
++  const files: Files = {
++    stat: localFiles.stat,
++    realpath: localFiles.realpath,
++    read: (file, range) =>
++      range?.length === 0
++        ? localFiles.read(file, range)
++        : existing(file).pipe(Effect.flatMap((target) => boxed.read(target, range))),
++    list: (file) => existing(file).pipe(Effect.flatMap(boxed.list)),
++    write: (file, bytes) => resolved(file).pipe(Effect.flatMap((target) => boxed.write(target, bytes))),
++    append: (file, bytes) => resolved(file).pipe(Effect.flatMap((target) => boxed.append(target, bytes))),
++    mkdir: (file) => resolved(file).pipe(Effect.flatMap(boxed.mkdir)),
++    remove: (file) => resolved(file, "resolveEntry").pipe(Effect.flatMap(boxed.remove)),
++    move: (from, to) =>
++      Effect.all([existing(from, "resolveEntry"), existing(to, "resolveEntry")]).pipe(
++        Effect.flatMap(([source, target]) => boxed.move(source, target)),
++      ),
++  }
++
++  return {
++    ...environment,
++    files,
++    sandbox: {
++      spawner,
++      resolve: (file) => registered(directory).resolve(file),
++      allow: (file) => registered(directory).allow(file),
++    },
++    client: environment,
++  }
++}
+diff --git a/packages/core/src/filesystem/search.ts b/packages/core/src/filesystem/search.ts
+--- a/packages/core/src/filesystem/search.ts
++++ b/packages/core/src/filesystem/search.ts
+@@ -55,7 +55,8 @@
+   Service,
+   Effect.gen(function* () {
+     const location = yield* Location.Service
+-    const environment = yield* Environment.Service
++    const service = yield* Environment.Service
++    const environment = service.client ?? service
+     const ripgrep = yield* Ripgrep.Service
+     const scope = yield* Scope.Scope
+     const clock = yield* Clock.Clock
+diff --git a/packages/core/src/filesystem.ts b/packages/core/src/filesystem.ts
+--- a/packages/core/src/filesystem.ts
++++ b/packages/core/src/filesystem.ts
+@@ -138,7 +138,8 @@
+ const baseLayer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+-    const environment = yield* Environment.Service
++    const service = yield* Environment.Service
++    const environment = service.client ?? service
+     const fs = yield* FSUtil.Service
+     const location = yield* Location.Service
+     const search = yield* FileSystemSearch.Service
+diff --git a/packages/core/src/ripgrep.ts b/packages/core/src/ripgrep.ts
+--- a/packages/core/src/ripgrep.ts
++++ b/packages/core/src/ripgrep.ts
+@@ -5,6 +5,7 @@
+ import { Entry, Match } from "@opencode/schema/filesystem"
+ import { makeLocationNode } from "@opencode/util/effect/app-node"
+ import { collectStream, waitForAbort } from "@opencode/util/process"
++import path from "node:path"
+ import { TextBoundary } from "@opencode/util/text-boundary"
+ import type { Environment } from "./environment/index.js"
+ import { NonNegativeInt, PositiveInt, RelativePath } from "./schema.js"
+@@ -159,7 +160,8 @@
+               : yield* input.environment.rg.pipe(
+                   Effect.mapError((cause) => failure(`Unable to resolve ripgrep on ${input.environment.id}`, cause)),
+                 )
+-          const handle = yield* input.environment.spawner.spawn(
++          const spawner = input.environment.sandbox?.spawner ?? input.environment.spawner
++          const handle = yield* spawner.spawn(
+             ChildProcess.make(command, input.args, { cwd: input.cwd, extendEnv: true, stdin: "ignore" }),
+           )
+           const stderrFiber = yield* collectStream(handle.stderr, ERROR_BYTES).pipe(
+@@ -265,9 +267,14 @@
+           },
+           onItem: input.onEntry,
+         }).pipe(Effect.catchTag("Ripgrep.InvalidPatternError", (cause) => Effect.fail(failure(cause.message, cause)))),
+-      grep: (input) =>
+-        run({
++      grep: (input) => {
++        const real =
++          input.file && input.environment.sandbox
++            ? input.environment.sandbox.resolve(path.join(input.cwd, input.file))
++            : undefined
++        return run({
+           ...input,
++          ...(real ? { cwd: path.dirname(real) } : {}),
+           args: [
+             "--no-config",
+             "--json",
+@@ -279,7 +286,7 @@
+             "--glob=!**/.git/**",
+             "--",
+             input.pattern,
+-            input.file ?? ".",
++            real ? path.basename(real) : (input.file ?? "."),
+           ],
+           parse: (line) =>
+             decodeJsonRecord(line).pipe(
+@@ -291,7 +298,7 @@
+                   Effect.map((match) => ({
+                     ...match.data,
+                     lines: { text: preview(match.data.lines, match.data.submatches[0]?.start) },
+-                    path: { text: normalizePath(rawText(match.data.path)) },
++                    path: { text: normalizePath(real ? input.file! : rawText(match.data.path)) },
+                     submatches: match.data.submatches.slice(0, MAX_SUBMATCHES).map((submatch) => ({
+                       ...submatch,
+                       match: { text: rawText(submatch.match) },
+@@ -320,7 +327,8 @@
+               }),
+             ),
+           ),
+-        ),
++        )
++      },
+     })
+   }),
+ )
+diff --git a/packages/core/src/instructions/builtins.ts b/packages/core/src/instructions/builtins.ts
+--- a/packages/core/src/instructions/builtins.ts
++++ b/packages/core/src/instructions/builtins.ts
+@@ -48,7 +48,7 @@
+                   projectDirectory: location.project.directory,
+                   git: location.vcs?.type === "git" ? "yes" : "no",
+                   platform: process.platform,
+-                  temporary: global.tmp,
++                  temporary: process.env.OPENCODE_SANDBOX_TMP ?? global.tmp,
+                 }),
+               ),
+               render: {

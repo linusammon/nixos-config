@@ -5,112 +5,35 @@
   ...
 }:
 let
-  liveDir = "~/Projects/nixos-config/modules/cli/opencode";
-
-  skillNames = lib.attrNames (
-    lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./skills)
-  );
-
-  deny =
-    actions:
-    map (action: {
-      inherit action;
-      resource = "*";
-      effect = "deny";
-    }) actions;
-
-  rules =
-    action: effect: resources:
-    map (resource: { inherit action resource effect; }) resources;
-
-  guardrails =
-    rules "external_directory" "ask" [ "*" ]
-    ++ rules "external_directory" "allow" [
-      "~/Projects/*"
-      "/tmp/opencode/*"
-      "/nix/store/*"
-    ]
-    ++ rules "read" "deny" [
-      "~/.ssh/*"
-      "~/.gnupg/*"
-      "~/.config/opencode/service.json"
-      "~/.local/share/opencode/opencode.db*"
-    ]
-    ++ rules "shell" "allow" [ "*" ]
-    ++ rules "shell" "deny" [
-      "git push *"
-      "git -C * push *"
-      "git -c * push *"
-      "git --* push *"
-      "sudo *"
-      "rm -rf *"
-      "rm -fr *"
-      "rm -r *"
-      "rm -R *"
-      "rm --recursive *"
-    ];
-
-  agents = {
-    review = {
-      description = "Read-only independent review of a finished change. Give it the requirements and the diff or file list, never the author's reasoning.";
-      mode = "subagent";
-      model = "github-copilot/gpt-6.3-astra#high";
-      system = builtins.readFile ./agents/review.md;
-      permissions = deny [
-        "edit"
-        "subagent"
-      ];
-    };
-    verify = {
-      description = "Read-only check of one claim or review finding. Give it the claim and its files, never the author's reasoning. Returns a verdict with file:line evidence.";
-      mode = "subagent";
-      model = "github-copilot/kimi-k3.1-pro#high";
-      system = builtins.readFile ./agents/verify.md;
-      permissions = deny [
-        "edit"
-        "subagent"
-      ];
-    };
-  };
-  commands = {
-    commit = {
-      description = "Propose commit message(s) for the current changes";
-      template = "Load the `commit` skill and propose commit message(s) for the current changes. Follow the git rules: check `git status` and `git diff --staged` first, propose only, do not stage or commit. $ARGUMENTS";
-    };
-    review = {
-      description = "Review code changes and report findings";
-      template = "Load the `review` skill and review the target given in: $ARGUMENTS. If no target was given, review all uncommitted changes: `git diff`, `git diff --cached`, and untracked files from `git status --short`. If there are no uncommitted changes either, do not review anything: say the tree is clean and ask which target to review, offering the last commit, a file or directory, or a branch. Read the full files, not only the diff. Read-only: report findings and edit nothing.";
-    };
-  };
-
   opencodePkg =
     pkgs:
-    inputs.nix-wrapper-modules.wrappers.opencode.wrap {
-      inherit pkgs;
-      # Drop once anomalyco/opencode#68373 (stream ACP turns started by slash commands) is released.
-      package = pkgs.opencode.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [
-          (pkgs.fetchpatch {
-            name = "acp-command-streaming.patch";
-            url = "https://github.com/anomalyco/opencode/commit/3e8b75ce9b01f84b2f1de80dcc4539c3aec28567.patch";
-            hash = "sha256-+siWJzBaSnI+O4YFbei6iSib+WMDR79Py4NEtXUxdJg=";
-            includes = [ "packages/cli/src/*" ];
-          })
-        ];
-      });
-      settings = {
-        "$schema" = "https://opencode.ai/config.json";
-        instructions = [ "${liveDir}/rules.md" ];
-        skills = [ "${liveDir}/skills" ];
-        permissions =
-          guardrails
-          ++ map (name: {
-            action = "skill";
-            resource = name;
-            effect = "allow";
-          }) skillNames;
-        inherit agents commands;
+    let
+      sources = files: lib.fileset.toSource {
+        root = ./src;
+        fileset = lib.fileset.unions files;
       };
+      plugin = sources [
+        (lib.fileset.difference ./src/sandbox (lib.fileset.unions [
+          ./src/sandbox/launch.ts
+          ./src/sandbox/acp.ts
+          ./src/sandbox/opencode.d.ts
+          ./src/sandbox/acp-permission-prompt.patch
+          ./src/sandbox/sandbox-core.patch
+        ]))
+        ./src/shared
+      ];
+      env = {
+        OPENCODE_SANDBOX_BWRAP = "${pkgs.bubblewrap}/bin/bwrap";
+        # A repository laid out at the top of a clone would otherwise be read by the host.
+        GIT_CONFIG_COUNT = "1";
+        GIT_CONFIG_KEY_0 = "safe.bareRepository";
+        GIT_CONFIG_VALUE_0 = "explicit";
+      };
+      wrapped = import ./_wrapped.nix { inherit inputs lib pkgs env plugin; };
+    in
+    import ./src/_package.nix {
+      inherit inputs lib pkgs env wrapped;
+      src = sources [ ./src/cli.ts ./src/review ./src/sandbox ./src/shared ];
     };
 in
 {
@@ -118,9 +41,36 @@ in
     opencode = opencodePkg pkgs;
   });
 
-  modules.nixos.cli.opencode = { pkgs, ... }: {
+  modules.nixos.cli.opencode = { config, pkgs, ... }: {
     environment.systemPackages = [ (opencodePkg pkgs) ];
 
-    custom.persist.user.directories = [ ".local/share/opencode" ];
+    custom.persist.user.directories = [
+      ".local/share/opencode"
+      ".local/share/opencode-sandbox"
+    ];
+
+    networking.nftables.tables.nixbld-loopback = {
+      family = "inet";
+      content = ''
+        chain output {
+          type filter hook output priority filter; policy accept;
+          oifname "lo" meta skgid ${toString config.ids.gids.nixbld} meta l4proto { tcp, udp } th dport 53 accept
+          oifname "lo" meta skgid ${toString config.ids.gids.nixbld} reject
+          meta skgid ${toString config.ids.gids.nixbld} fib daddr type local reject
+          meta skgid ${toString config.ids.gids.nixbld} ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 } reject
+          meta skgid ${toString config.ids.gids.nixbld} ip6 daddr { ::/96, ::ffff:0:0:0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001::/32, 2001:2::/48, 2001:10::/28, 2001:20::/28, 2001:db8::/32, 2002::/16, fc00::/7, fe80::/10, fec0::/10, ff00::/8 } reject
+        }
+      '';
+    };
+
+    systemd.services.nix-daemon = {
+      requires = [ "nftables.service" ];
+      after = [ "nftables.service" ];
+      # Builders inherit both. No network namespace covers AF_VSOCK, and io_uring would create such sockets unfiltered.
+      serviceConfig = {
+        RestrictAddressFamilies = "~AF_VSOCK";
+        SystemCallFilter = [ "~io_uring_setup:ENOSYS" ];
+      };
+    };
   };
 }

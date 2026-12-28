@@ -612,7 +612,8 @@
         "nix-wrapper-modules": "nix-wrapper-modules",
         "nixcord": "nixcord",
         "nixos-wsl": "nixos-wsl",
-        "nixpkgs": "nixpkgs_2"
+        "nixpkgs": "nixpkgs_2",
+        "tuicr": "tuicr"
       }
     },
     "systems": {
@@ -648,6 +649,26 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "tuicr": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798455642,
+        "narHash": "sha256-XdD0ELWZWLQmQmC4aUwKQYVJht9+5u75Ky7jIwG5g1Q=",
+        "owner": "agavra",
+        "repo": "tuicr",
+        "rev": "76185a720e082b4e5ff1055fa51071c9310c8c99",
+        "type": "github"
+      },
+      "original": {
+        "owner": "agavra",
+        "repo": "tuicr",
         "type": "github"
       }
     }
