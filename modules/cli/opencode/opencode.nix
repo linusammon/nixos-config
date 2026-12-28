@@ -7,12 +7,6 @@
 let
   liveDir = "~/Projects/nixos-config/modules/cli/opencode";
 
-  ruleFiles =
-    builtins.readDir ./rules
-    |> lib.attrNames
-    |> lib.filter (lib.hasSuffix ".md")
-    |> map (file: "${liveDir}/rules/${file}");
-
   skillNames = lib.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./skills)
   );
@@ -106,7 +100,7 @@ let
       });
       settings = {
         "$schema" = "https://opencode.ai/config.json";
-        instructions = ruleFiles;
+        instructions = [ "${liveDir}/rules.md" ];
         skills = [ "${liveDir}/skills" ];
         permissions =
           guardrails
