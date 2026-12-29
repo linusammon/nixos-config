@@ -14,7 +14,6 @@ let
       };
       plugin = sources [
         (lib.fileset.difference ./src/sandbox (lib.fileset.unions [
-          ./src/sandbox/launch.ts
           ./src/sandbox/acp.ts
           ./src/sandbox/opencode.d.ts
           ./src/sandbox/acp-permission-prompt.patch

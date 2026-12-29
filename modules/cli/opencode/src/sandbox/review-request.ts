@@ -3,9 +3,11 @@ import { Effect } from "effect"
 import { spawnSync } from "node:child_process"
 import { closeSync, openSync, renameSync, rmSync } from "node:fs"
 import path from "node:path"
-import { quote, rebasing, refresh, type Clone } from "../shared/clone.ts"
+import { printableName, quote, rebasing, refresh, type Clone } from "../shared/clone.ts"
 import { describe, hostFiles, identify, tryLock, type Reply } from "../shared/host.ts"
 import { bwrapArgs } from "./bwrap.ts"
+import type { Prompts } from "./prompts.ts"
+import type { Repos } from "./repos.ts"
 
 export const bundleBranch =
   'ref=$(git symbolic-ref -q HEAD) || { echo "HEAD is detached; check out a branch first." >&2; exit 1; }; ' +
@@ -13,10 +15,9 @@ export const bundleBranch =
 
 const reviewing = new Set<string>()
 
-export function createReviewRequest(ctx: Context, clone: Clone | undefined) {
-  const review = (sessionID: string, replies: Reply[], lock: () => boolean) =>
+export function createReviewRequest(ctx: Context, prompts: Prompts, repos: Repos) {
+  const review = (sessionID: string, clone: Clone, replies: Reply[], lock: () => boolean) =>
     Effect.gen(function* () {
-      if (!clone) return { content: "This folder is not a Git repository, so it is read-only and has nothing to review." }
       if (rebasing(clone)) return { content: "Finish the rebase first: resolve the conflicts and run git rebase --continue." }
       const files = hostFiles(clone.host)
       if (!lock()) return { content: "A review is already waiting for the user in another window." }
@@ -27,7 +28,7 @@ export function createReviewRequest(ctx: Context, clone: Clone | undefined) {
         files.replies.write(replies)
       }
       refresh(clone)
-      const command = bwrapArgs({ clone, command: bundleBranch, bwrap: process.env.OPENCODE_SANDBOX_BWRAP })
+      const command = bwrapArgs({ clones: [clone], command: bundleBranch, bwrap: process.env.OPENCODE_SANDBOX_BWRAP })
       const fresh = `${files.agentBundle}.${process.pid}.new`
       const output = openSync(fresh, "w")
       const bundle = spawnSync(command[0]!, command.slice(1), { stdio: ["ignore", output, "pipe"] })
@@ -42,13 +43,13 @@ export function createReviewRequest(ctx: Context, clone: Clone | undefined) {
       files.waiting.write(identify(process.pid))
       const form = yield* ctx.session.form.create({
         sessionID: sessionID as never,
-        title: `Run: review ${quote(path.basename(clone.directory))}`,
+        title: `Run: review ${quote(printableName(path.basename(clone.directory)))}`,
         metadata: { kind: "question", prompt: "permission" },
         fields: [
           {
             key: "answer",
             type: "string",
-            title: "Waiting for the review",
+            title: `Waiting for the review of ${printableName(clone.origin)}`,
             required: true,
             options: [{ value: "deny", label: "Cancel the review" }],
           },
@@ -63,7 +64,7 @@ export function createReviewRequest(ctx: Context, clone: Clone | undefined) {
             if (approved) {
               refresh(clone)
               const command = "git fetch -q origin"
-              Bun.spawnSync(bwrapArgs({ clone, command, bwrap: process.env.OPENCODE_SANDBOX_BWRAP }))
+              Bun.spawnSync(bwrapArgs({ clones: [clone], command, bwrap: process.env.OPENCODE_SANDBOX_BWRAP }))
             }
             return { content: message }
           }
@@ -74,20 +75,23 @@ export function createReviewRequest(ctx: Context, clone: Clone | undefined) {
       }).pipe(Effect.onInterrupt(() => cancel))
     }).pipe(Effect.orDie)
 
-  const requestReview = (sessionID: string, replies: Reply[]) =>
-    Effect.suspend(() => {
-      const key = clone?.directory ?? ""
-      if (reviewing.has(key)) return Effect.succeed({ content: "A review is already waiting for the user." })
+  const requestReview = (sessionID: string, replies: Reply[], repo?: string) =>
+    Effect.gen(function* () {
+      const { clone, problem } = repos.pick(yield* prompts.findRoot(sessionID), repo)
+      if (!clone)
+        return { content: problem ?? "This folder is not a Git repository, so it is read-only and has nothing to review." }
+      const key = clone.directory
+      if (reviewing.has(key)) return { content: "A review is already waiting for the user." }
       reviewing.add(key)
       let unlock: (() => void) | undefined
-      const lock = () => Boolean(clone && (unlock = tryLock(hostFiles(clone.host).reviewing)))
+      const lock = () => Boolean((unlock = tryLock(hostFiles(clone.host).reviewing)))
       const release = Effect.sync(() => {
         reviewing.delete(key)
-        if (!clone || !unlock) return
+        if (!unlock) return
         hostFiles(clone.host).waiting.remove()
         unlock()
       })
-      return review(sessionID, replies, lock).pipe(Effect.ensuring(release))
+      return yield* review(sessionID, clone, replies, lock).pipe(Effect.ensuring(release))
     })
 
   return {
@@ -105,6 +109,7 @@ export function createReviewRequest(ctx: Context, clone: Clone | undefined) {
     input: {
       type: "object",
       properties: {
+        repo: { type: "string", description: "Path of an added repository; leave out for the one you started in" },
         replies: {
           type: "array",
           items: {
@@ -117,6 +122,9 @@ export function createReviewRequest(ctx: Context, clone: Clone | undefined) {
       },
       additionalProperties: false,
     },
-    execute: (input: unknown, context: { sessionID: string }) => requestReview(context.sessionID, (input as { replies?: Reply[] }).replies ?? []),
+    execute: (input: unknown, context: { sessionID: string }) => {
+      const { replies = [], repo } = input as { replies?: Reply[]; repo?: string }
+      return requestReview(context.sessionID, replies, repo)
+    },
   }
 }

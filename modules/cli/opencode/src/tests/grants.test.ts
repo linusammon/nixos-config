@@ -52,5 +52,5 @@ test("the hidden original is not listed", () => {
   const origin = path.join(directory, "repo")
   mkdirSync(origin)
   writeFileSync(path.join(origin, ".env"), "x")
-  expect(scan(directory, undefined, origin).files).toEqual([])
+  expect(scan(directory, undefined, [origin]).files).toEqual([])
 })

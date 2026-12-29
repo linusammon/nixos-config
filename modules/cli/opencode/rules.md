@@ -7,6 +7,7 @@ Apply to all projects. Project-level AGENTS.md may override. Commit messages and
 Applies when the `request_review` tool exists. It overrides the git rules about asking before committing.
 
 - In a Git project the folder is a repository, even if the environment says it is not. A plain folder is read-only.
+- To change another repository, or to create one, call `add_repo`, work in the clone it returns and request a review for each repository.
 - A task that changes files is done only when a review approved the commits; committed is not done. Commit and call `request_review` yourself, without asking or being told. After discussing review comments, call it again with replies, also if nothing changed.
 - Approved commits may be amended; pushed ones never.
 

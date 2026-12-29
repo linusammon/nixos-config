@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { clonesRoot, contains, type Clone } from "../shared/clone.ts"
+import { bundlePath, clonesRoot, contains, type Clone } from "../shared/clone.ts"
 import { hostFiles } from "../shared/host.ts"
 import { realPath, scan } from "./guard.ts"
 import { filterFile } from "./seccomp.ts"
@@ -10,8 +10,8 @@ import { filterFile } from "./seccomp.ts"
 export type Grant = { path: string }
 
 export type Options = {
-  clone?: Clone
   folder?: string
+  clones?: Clone[]
   grants?: Grant[]
   temporary?: string
   env?: Record<string, string>
@@ -38,11 +38,13 @@ const system = [
 const proxyPort = 3128
 const proxySocket = "/tmp/proxy.sock"
 
-function bwrapFlags({ clone, folder, grants = [], temporary, env = {}, bwrap = "bwrap", proxy }: Options) {
+const rootOf = ({ folder, clones }: Pick<Options, "folder" | "clones">) => folder ?? clones?.[0]?.work
+
+function bwrapFlags({ folder, clones = [], grants = [], temporary, env = {}, bwrap = "bwrap", proxy }: Options) {
   const home = os.homedir()
-  const root = clone?.work ?? folder
+  const root = rootOf({ folder, clones })
   if (!root || contains(root, home)) throw new Error(`Refusing to sandbox ${root}: it contains the home directory`)
-  const { granted, hidden } = mountsFor(grants.map((grant) => grant.path), clone)
+  const { granted, hidden } = mountsFor(grants.map((grant) => grant.path), clones)
   const readOnly = (target: string) => ["--ro-bind-try", target, target]
   const variables: Record<string, string> = {
     HOME: home,
@@ -77,19 +79,21 @@ function bwrapFlags({ clone, folder, grants = [], temporary, env = {}, bwrap = "
     ...granted.flatMap((item) => ["--ro-bind", item, item]),
     ...hidden.flatMap((folder) => ["--tmpfs", folder]),
     ...(temporary ? ["--bind", temporary, temporary] : []),
-    ...(clone ? cloneFlags(clone) : folderFlags(root, granted)),
+    ...(folder ? folderFlags(folder, granted) : []),
+    ...clones.flatMap(cloneFlags),
     ...(proxy ? ["--ro-bind", proxy.socket, proxySocket] : []),
   ]
 }
 
-function mountsFor(paths: string[], clone: Clone | undefined) {
+function mountsFor(paths: string[], copies: Clone[]) {
+  const origins = copies.map((item) => item.origin)
   const clones = realPath(clonesRoot())
   const granted = paths
-    .filter((item) => existsSync(item) && !contains(clones, item) && !(clone && contains(clone.origin, item)))
+    .filter((item) => existsSync(item) && !contains(clones, item) && !origins.some((origin) => contains(origin, item)))
     .sort((a, b) => a.length - b.length)
   const around = (folder: string) => granted.some((item) => contains(item, folder))
   if (around(clones)) mkdirSync(clones, { recursive: true, mode: 0o700 })
-  const hidden = [clone?.origin, clones].filter((folder) => folder !== undefined && around(folder)) as string[]
+  const hidden = [...new Set([...origins, clones])].filter(around)
   return { granted, hidden }
 }
 
@@ -98,7 +102,7 @@ function cloneFlags(clone: Clone) {
     "--bind", clone.work, clone.work,
     "--bind", clone.common, clone.mounted,
     ...(clone.slot > 1 ? ["--ro-bind", path.join(clone.work, ".git"), path.join(clone.work, ".git")] : []),
-    "--ro-bind-try", hostFiles(clone.host).originBundle, "/tmp/origin.bundle",
+    "--ro-bind-try", hostFiles(clone.host).originBundle, bundlePath(clone),
   ]
 }
 
@@ -136,18 +140,18 @@ function configuredFiles(named: Iterable<string>, root: string | undefined) {
 }
 
 export type FileOptions = {
-  clone?: Clone
   folder?: string
   temporary?: string
   cwd: string
+  clones?: () => Clone[]
   grants: () => Grant[]
   bwrap: string
   tools: string
 }
 
-export function fileSandbox({ clone, folder, temporary, cwd, grants, bwrap, tools }: FileOptions) {
+export function fileSandbox({ folder, temporary, cwd, clones = () => [], grants, bwrap, tools }: FileOptions) {
   const home = os.homedir()
-  const root = clone?.work ?? folder
+  const root = rootOf({ folder, clones: clones() })
   const shell = tools.split(":").map((folder) => path.join(folder, "bash")).find((file) => existsSync(file))!
   const ignoreName = globalIgnoreName()
   const configured = new Set<string>()
@@ -158,8 +162,11 @@ export function fileSandbox({ clone, folder, temporary, cwd, grants, bwrap, tool
       ...configuredFiles(configured, root),
       ...grants().map((grant) => grant.path),
     ]
-    const { granted, hidden } = mountsFor(paths, clone)
+    const copies = clones()
+    const { granted, hidden } = mountsFor(paths, copies)
     const readOnly = (item: string) => ["--ro-bind-try", item, item]
+    // `.git` is an empty folder, or a worktree's pointer: the Git directory is only for shell commands.
+    const writable = ({ work }: Clone) => ["--bind", work, work, ...readOnly(path.join(work, ".git"))]
     return [
       "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
       "--setenv", "PATH", tools, "--setenv", "LC_ALL", "C", "--setenv", "XDG_CONFIG_HOME", "/tmp/config",
@@ -167,12 +174,8 @@ export function fileSandbox({ clone, folder, temporary, cwd, grants, bwrap, tool
       ...readOnly("/nix/store"),
       ...granted.flatMap(readOnly),
       ...hidden.flatMap((item) => ["--tmpfs", item]),
-      ...(clone
-        ? // `.git` is an empty folder, or a worktree's pointer: the Git directory is only for shell commands.
-          ["--bind", clone.work, clone.work, ...readOnly(path.join(clone.work, ".git"))]
-        : folder
-          ? readOnly(folder)
-          : []),
+      ...(folder ? readOnly(folder) : []),
+      ...copies.flatMap(writable),
       ...(temporary ? ["--bind", temporary, temporary] : []),
       ...(ignore ? ["--ro-bind-try", ignore, "/tmp/config/git/ignore"] : []),
       ...hidden.flatMap((item) => ["--remount-ro", item]),
@@ -219,7 +222,7 @@ export function shellArguments(options: Options) {
 export function bwrapArgs({ command, cwd, ...options }: Options & { command: string; cwd?: string }) {
   const [bwrap, ...flags] = bwrapFlags(options)
   const inner = ["bash", "-c", init, "bash", command]
-  return ["bash", "-c", open, filterFile(), bwrap!, "--chdir", cwd ?? (options.clone?.work ?? options.folder)!, ...flags, "--", ...inner]
+  return ["bash", "-c", open, filterFile(), bwrap!, "--chdir", cwd ?? rootOf(options)!, ...flags, "--", ...inner]
 }
 
 function gitConfig(entries: Array<[string, string]>): Record<string, string> {

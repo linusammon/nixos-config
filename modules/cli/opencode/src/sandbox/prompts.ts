@@ -23,7 +23,7 @@ export function createPrompts(ctx: Context) {
       return current
     }).pipe(Effect.orDie)
 
-  const prompt = (sessionID: string, title: string, description?: string) =>
+  const prompt = (sessionID: string, title: string, description?: string, once = true) =>
     Effect.gen(function* () {
       const root = yield* findRoot(sessionID)
       const form = yield* ctx.session.form.create({
@@ -39,7 +39,7 @@ export function createPrompts(ctx: Context) {
             required: true,
             options: [
               { value: "deny", label: "Deny" },
-              { value: "once", label: "Allow once" },
+              ...(once ? [{ value: "once", label: "Allow once" }] : []),
               { value: "session", label: "Allow for this session" },
             ],
           },

@@ -25,7 +25,7 @@ afterAll(() => {
 })
 
 async function sandboxed(command: string, options: Partial<Parameters<typeof bwrapArgs>[0]> = {}) {
-  const child = Bun.spawn(bwrapArgs({ clone: copy, command, ...options }), { stdout: "pipe", stderr: "pipe" })
+  const child = Bun.spawn(bwrapArgs({ clones: [copy], command, ...options }), { stdout: "pipe", stderr: "pipe" })
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
@@ -146,7 +146,7 @@ describe("system calls", () => {
 
 describe("the clone", () => {
   const run = (project: Clone, command: string, grants: Grant[] = []) => {
-    const result = Bun.spawnSync(bwrapArgs({ clone: project, command, grants, env: identity }))
+    const result = Bun.spawnSync(bwrapArgs({ clones: [project], command, grants, env: identity }))
     return result.stdout.toString() + result.stderr.toString()
   }
 
@@ -178,7 +178,7 @@ test("the shell replaces only the working directory", () => {
   const named = path.join(root, "a@PWD@")
   mkdirSync(named)
   writeFileSync(path.join(named, "f"), "found")
-  const settings = shellArguments({ clone: copy, grants: [{ path: named }] }).map(quote).join(" ")
+  const settings = shellArguments({ clones: [copy], grants: [{ path: named }] }).map(quote).join(" ")
   const result = Bun.spawnSync([path.join(import.meta.dirname, "../sandbox/sandbox-shell"), "-c", `pwd; cat ${named}/f`], {
     cwd: project,
     env: { ...process.env, OPENCODE_SANDBOX: settings, OPENCODE_SANDBOX_FILTER: filterFile() },

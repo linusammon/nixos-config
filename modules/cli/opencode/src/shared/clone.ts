@@ -37,6 +37,8 @@ export function printableName(file: string) {
   return /^\s|\s$/.test(name) ? `"${name}"` : name
 }
 
+export const bundlePath = (clone: Pick<Clone, "common">) => `/tmp/origins/${path.basename(path.dirname(clone.common))}.bundle`
+
 export const clonesRoot = () =>
   process.env.OPENCODE_SANDBOX_CLONES ?? path.join(os.homedir(), ".local/share/opencode-sandbox/clones")
 
@@ -77,6 +79,8 @@ export function gitRaw(...args: string[]) {
 }
 
 export const git = (...args: string[]) => gitRaw(...args).trim()
+
+export const topLevel = (folder: string) => gitRaw("-C", folder, "rev-parse", "--show-toplevel").replace(/\n$/, "")
 
 export function refresh(clone: Pick<Clone, "host" | "origin">, ...refs: string[]) {
   const file = hostFiles(clone.host).originBundle

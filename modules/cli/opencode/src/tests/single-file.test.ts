@@ -83,7 +83,7 @@ describe("a single file", () => {
   test("a command sees a granted file and not its neighbours", () => {
     const missing = path.join(outside, "missing")
     const command = `cat ${file}; ls ${outside}; echo x > ${file} || echo refused`
-    const result = Bun.spawnSync(bwrapArgs({ clone: plugin.clone, command, grants: [{ path: file }, { path: missing }] }))
+    const result = Bun.spawnSync(bwrapArgs({ clones: [plugin.clone], command, grants: [{ path: file }, { path: missing }] }))
     expect(result.stdout.toString()).toBe("hunter2file\nrefused\n")
   })
 })
@@ -126,7 +126,7 @@ describe("a folder around the clones", () => {
   })
 
   const run = (command: string, grants: Grant[]) =>
-    Bun.spawnSync(bwrapArgs({ clone: plugin.clone, command, grants })).stdout.toString()
+    Bun.spawnSync(bwrapArgs({ clones: [plugin.clone], command, grants })).stdout.toString()
 
   test("hides the clones from commands, whatever is granted", () => {
     const around = path.dirname(clones())

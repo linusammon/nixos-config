@@ -10,6 +10,7 @@ import { createFiles } from "./files.ts"
 import { createNetwork } from "./network.ts"
 import { createOutside, isBlocked } from "./outside.ts"
 import { createPrompts } from "./prompts.ts"
+import { createRepos } from "./repos.ts"
 import { createReviewRequest } from "./review-request.ts"
 import { filterFile, removeFiles } from "./seccomp.ts"
 import { createSync } from "./sync.ts"
@@ -25,10 +26,11 @@ export default {
       const workspace = workspaceAt(ctx.location.directory)
       const { cwd, clone, usable, unusable } = workspace
       const prompts = createPrompts(ctx)
-      const files = createFiles(ctx, prompts, workspace)
+      const repos = createRepos(prompts, workspace)
+      const files = createFiles(ctx, prompts, workspace, repos)
       const network = createNetwork(prompts)
       const outside = createOutside(ctx, prompts)
-      const requestReview = createReviewRequest(ctx, clone)
+      const requestReview = createReviewRequest(ctx, prompts, repos)
       const warned = new Set<string>()
 
       const tools = process.env.OPENCODE_SANDBOX_TOOLS
@@ -36,10 +38,10 @@ export default {
         const registry = Symbol.for("opencode.sandbox.files")
         const shared = globalThis as { [key: symbol]: Map<string, unknown> | undefined }
         const box = fileSandbox({
-          clone,
           folder: !clone && usable ? cwd : undefined,
           temporary,
           cwd,
+          clones: () => [...(clone ? [clone] : []), ...repos.all()],
           grants: files.mounted,
           bwrap: process.env.OPENCODE_SANDBOX_BWRAP ?? "bwrap",
           tools,
@@ -65,6 +67,7 @@ export default {
             const sessionID = (event.data as { sessionID: string }).sessionID
             network.drop(sessionID)
             files.drop(sessionID)
+            repos.drop(sessionID)
             prompts.drop(sessionID)
           }),
         ),
@@ -99,8 +102,8 @@ export default {
               const root = prompts.rootOf(sessionID)
               const callID = event.env.OPENCODE_CALL_ID ?? ""
               const command = shellArguments({
-                clone,
                 folder: clone ? undefined : cwd,
+                clones: [...(clone ? [clone] : []), ...repos.of(root)],
                 temporary,
                 grants: files.grantsFor(root, callID, event.env.OPENCODE_SCRIPT_ID),
                 env: { OPENCODE_SESSION_ID: sessionID },
@@ -140,11 +143,15 @@ export default {
       yield* ctx.tool.hook("execute.before", (event) =>
         Effect.gen(function* () {
           const root = yield* prompts.findRoot(event.sessionID)
-          if (clone && rebasing(clone) && !warned.has(root)) {
-            warned.add(root)
-            const note = "A rebase onto the user's branch stopped on conflicts. Resolve them and run git rebase --continue first."
+          for (const item of [...(clone ? [clone] : []), ...repos.of(root)]) {
+            const key = `${root} ${item.directory}`
+            if (!rebasing(item) || warned.has(key)) continue
+            warned.add(key)
+            const where = item === clone ? "" : ` in ${item.work}`
+            const note = `A rebase onto the user's branch stopped on conflicts${where}. Resolve them and run git rebase --continue first.`
             prompts.note(event.id, note)
           }
+          for (const note of repos.takeNotes(root)) prompts.note(event.id, note)
           const input = (event.input ?? {}) as { path?: string; patchText?: string }
           if (isBlocked(event.tool))
             return yield* new Tool.Error({ message: `The sandbox does not allow ${event.tool}` })
@@ -185,8 +192,9 @@ export default {
 
       yield* ctx.tool.transform((editor) => {
         editor.add(files.requestAccess)
+        editor.add(repos.addRepo)
         editor.add(requestReview)
-        editor.add(createSync(prompts, clone))
+        editor.add(createSync(prompts, repos))
       })
     }),
 }

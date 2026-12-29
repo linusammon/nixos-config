@@ -87,7 +87,7 @@ function reviewOne(clone: string, picked: boolean) {
 
   const commits = lines(git("-C", origin, "rev-list", `${base}..${head}`))
   if (!bare && !commits.length) return answer(false, "There is nothing to review: the commits only drop earlier ones.")
-  const target = existing ? `Onto branch ${branch}` : `New branch ${branch}`
+  const target = `${existing ? "Onto" : "New"} branch ${branch} of ${printableName(origin)}`
   if (!bare) {
     const from = existing ? undefined : `refs/agent-base/${branch}`
     if (from) git("-C", origin, "update-ref", from, base)

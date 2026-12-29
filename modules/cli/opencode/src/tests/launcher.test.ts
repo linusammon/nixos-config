@@ -200,13 +200,13 @@ test("a second process gets a worktree, which is kept", () => {
   expect(second).not.toBe(first)
   expect(path.dirname(second)).toBe(`${path.dirname(first)}@2`)
   const run = (command: string) => {
-    const [bwrap, ...args] = bwrapArgs({ clone: cloneAt(second)!, command, env: identity })
+    const [bwrap, ...args] = bwrapArgs({ clones: [cloneAt(second)!], command, env: identity })
     return Bun.spawnSync([bwrap!, ...args]).stdout.toString()
   }
   expect(run("git symbolic-ref --short HEAD; git status --porcelain")).toBe("main@2\n")
   run("git gc -q && echo a > a && git add a && git commit -qm a")
   expect(run("git log --format=%s -1; git worktree list | wc -l")).toBe("a\n2\n")
-  const [bwrap, ...args] = bwrapArgs({ clone: cloneAt(first)!, command: "git worktree prune && git log --format=%s -1 main@2" })
+  const [bwrap, ...args] = bwrapArgs({ clones: [cloneAt(first)!], command: "git worktree prune && git log --format=%s -1 main@2" })
   expect(Bun.spawnSync([bwrap!, ...args]).stdout.toString()).toBe("a\n")
   expect(run("git log --format=%s -1")).toBe("a\n")
   rmSync(path.join(path.dirname(second), "host/users/1"))
@@ -222,7 +222,7 @@ test("a worktree is not given a branch that is checked out already, and is set u
   const origin = repository()
   const first = prepare(origin, { owner: process.pid })
   const run = (command: string) => {
-    const [bwrap, ...args] = bwrapArgs({ clone: cloneAt(first)!, command, env: identity })
+    const [bwrap, ...args] = bwrapArgs({ clones: [cloneAt(first)!], command, env: identity })
     Bun.spawnSync([bwrap!, ...args])
   }
   run("git checkout -q -b main@2")

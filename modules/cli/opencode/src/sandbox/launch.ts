@@ -1,10 +1,9 @@
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { cloneAt, clonesRoot, contains, git, layout, printable, quote, rebasing, refresh, type Clone } from "../shared/clone.ts"
+import { bundlePath, cloneAt, clonesRoot, contains, git, layout, printable, quote, rebasing, refresh, topLevel, type Clone } from "../shared/clone.ts"
 import { alive, hostFiles, tryLock } from "../shared/host.ts"
 import { bwrapArgs } from "./bwrap.ts"
-import { removeFiles } from "./seccomp.ts"
 
 const branchOf = (clone: Clone, base: string) => (clone.slot > 1 ? `${base}@${clone.slot}` : base)
 
@@ -23,25 +22,33 @@ git rebase -q --autostash ${quote(`origin/${base}`)}`
 const leftovers = "git status --short --ignore-submodules=none; git log --oneline HEAD --not --remotes"
 
 function sandboxed(clone: Clone, command: string) {
-  const [bwrap, ...args] = bwrapArgs({ clone, command, bwrap: process.env.OPENCODE_SANDBOX_BWRAP })
+  const [bwrap, ...args] = bwrapArgs({ clones: [clone], command, bwrap: process.env.OPENCODE_SANDBOX_BWRAP })
   return spawnSync(bwrap!, args, { encoding: "utf8" })
 }
 
-function update(clone: Clone, base: string, switched: boolean) {
+function point(clone: Clone, report: (text: string) => void, added: boolean) {
+  const git = `git --git-dir=${quote(clone.mounted)}`
+  const url = quote(bundlePath(clone))
+  const moved = sandboxed(clone, `[ "$(${git} config remote.origin.url)" = ${url} ] || ${git} config remote.origin.url ${url}`)
+  if (moved.status === 0) return
+  const problem = `the clone's origin could not be changed: ${moved.stderr.trim()}`
+  if (added) throw new Error(problem)
+  report(`sandbox: ${problem}`)
+}
+
+function update(clone: Clone, base: string, switched: boolean, report: (text: string) => void) {
   const run = (command: string) => sandboxed(clone, command)
   const name = branchOf(clone, base)
   if (!rebasing(clone)) {
-    const moved = switched ? run(switchTo(name, base)) : undefined
-    if (moved && moved.status !== 0) {
-      removeFiles()
-      throw new Error(`the clone could not switch to ${base}: ${moved.stderr.trim()}`)
+    const checkedOut = switched ? run(switchTo(name, base)) : undefined
+    if (checkedOut && checkedOut.status !== 0) {
+      throw new Error(`the clone could not switch to ${base}: ${checkedOut.stderr.trim()}`)
     }
     const result = run(rebase(name, base))
-    if (result.status !== 0) console.error(printable(`sandbox: the clone could not be brought up to date: ${result.stderr}`))
+    if (result.status !== 0) report(`sandbox: the clone could not be brought up to date: ${result.stderr}`)
   }
   const left = run(leftovers).stdout?.trimEnd()
-  removeFiles()
-  if (left) console.error(printable(`sandbox: the clone still has unfinished work:\n${left}`))
+  if (left) report(`sandbox: the clone still has unfinished work:\n${left}`)
 }
 
 function taken(clone: Clone, owner: number) {
@@ -56,7 +63,7 @@ function taken(clone: Clone, owner: number) {
 
 function clonesOf(origin: string) {
   return readdirSync(clonesRoot(), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !/^\.new-[^-]{6}$/.test(entry.name))
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .map((entry) => entry.name)
     .map((name) => layout(path.join(realpathSync(clonesRoot()), name)))
     .filter((clone) => clone.origin === origin && clone.slot === 1)
@@ -97,7 +104,6 @@ mkdir -p ${part} && cd ${part} && echo ../.. > commondir && echo ${quote(path.jo
 echo sandbox > locked && echo 'ref: refs/heads/sandbox-unborn' > HEAD && rm -f index index.lock && cd ${quote(clone.work)} &&
 git fetch -q origin && { git rev-parse -q --verify ${quote(`refs/heads/${branchOf(clone, base)}`)} >/dev/null ||
 git branch -q ${branch} ${upstream}; } && git checkout -q -f ${branch}`)
-  removeFiles()
   if (result.status !== 0) throw new Error(`the worktree could not be made: ${result.stderr.trim()}`)
   hostFiles(clone.host).ready.write("")
 }
@@ -113,9 +119,12 @@ function picking<T>(action: () => T) {
   }
 }
 
-function pick(main: Clone, owner: number) {
+function pick(main: Clone, owner: number, wanted?: string) {
   const slots = slotsOf(main)
+  const same = slots.find((clone) => clone.directory === wanted)
+  if (same && taken(same, owner)) throw new Error(`${same.directory} is in use by another process`)
   const free =
+    same ??
     slots.find((clone) => hostFiles(clone.host).users.has(String(owner))) ??
     slots.find((clone) => !taken(clone, owner)) ??
     createSlot(main, slots.length + 1)
@@ -167,7 +176,6 @@ function create(origin: string) {
     renameSync(path.join(fresh, "work/.git"), path.join(fresh, "git"))
     mkdirSync(path.join(fresh, "work/.git"))
     const set = (key: string, value: string) => git("--git-dir", path.join(fresh, "git"), "config", key, value)
-    set("remote.origin.url", "/tmp/origin.bundle")
     for (const key of ["user.name", "user.email"]) {
       const value = spawnSync("git", ["-C", origin, "config", key], { encoding: "utf8" }).stdout.trim()
       if (value) set(key, value)
@@ -176,14 +184,25 @@ function create(origin: string) {
     hostFiles(path.join(fresh, "host")).origin.write(origin)
     const directory = freeName(origin)
     renameSync(fresh, directory)
-    return layout(directory)
+    const made = layout(directory)
+    git("--git-dir", made.git, "config", "remote.origin.url", bundlePath(made))
+    return made
   } finally {
     rmSync(fresh, { recursive: true, force: true })
   }
 }
 
-export function prepare(cwd: string, options: { owner?: number } = {}) {
-  const { owner = process.pid } = options
+const print = (text: string) => console.error(printable(text))
+
+type Options = {
+  owner?: number
+  report?: (text: string) => void
+  added?: boolean
+  wanted?: string
+}
+
+export function prepare(cwd: string, options: Options = {}) {
+  const { owner = process.pid, report = print, added = false, wanted } = options
   const inClone = cloneAt(realpathSync(cwd))
   if (inClone) {
     picking(() => {
@@ -192,9 +211,10 @@ export function prepare(cwd: string, options: { owner?: number } = {}) {
         throw new Error(`${inClone.directory} is not set up; start from the repository instead`)
       hostFiles(inClone.host).users.add(String(owner))
     })
+    point(inClone, report, added)
     return cwd
   }
-  const origin = realpathSync(git("-C", cwd, "rev-parse", "--show-toplevel"))
+  const origin = realpathSync(topLevel(cwd))
   if (spawnSync("git", ["-C", origin, "rev-parse", "--verify", "-q", "HEAD"]).status !== 0)
     throw new Error(`${origin} has no commits yet; make one first`)
   const head = spawnSync("git", ["-C", origin, "symbolic-ref", "-q", "--short", "HEAD"], { encoding: "utf8" })
@@ -204,7 +224,7 @@ export function prepare(cwd: string, options: { owner?: number } = {}) {
   mkdirSync(clonesRoot(), { recursive: true, mode: 0o700 })
   const { clone, known, found } = picking(() => {
     const [found] = clonesOf(origin)
-    return { ...pick(found ?? create(origin), owner), found }
+    return { ...pick(found ?? create(origin), owner, wanted), found }
   })
   const { users, base: recorded } = hostFiles(clone.host)
   if (!known) {
@@ -213,8 +233,9 @@ export function prepare(cwd: string, options: { owner?: number } = {}) {
       const previous = recorded.read()
       const switched = previous !== undefined && previous !== base
       const held = switched && rebasing(clone)
+      if (found) point(clone, report, added)
       if (clone.slot > 1 && hostFiles(clone.host).ready.read() === undefined) checkOut(clone, base)
-      if (found) update(clone, base, switched)
+      if (found) update(clone, base, switched, report)
       if (!held) recorded.write(base)
     } catch (error) {
       users.remove(String(owner))

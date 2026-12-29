@@ -11,7 +11,7 @@ test("the temporary folder is writable for commands and file tools", async () =>
   expect((await plugin.permission("edit", [file])).effect).toBe("allow")
   expect(plugin.asked).toEqual([])
   expect(await plugin.command("call")).toContain(`'--bind' '${temporary}' '${temporary}'`)
-  Bun.spawnSync(bwrapArgs({ clone: plugin.clone, temporary, command: `echo kept > ${file}` }))
+  Bun.spawnSync(bwrapArgs({ clones: [plugin.clone], temporary, command: `echo kept > ${file}` }))
   expect(readFileSync(file, "utf8")).toBe("kept\n")
   await plugin.close()
 })

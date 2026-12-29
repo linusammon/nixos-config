@@ -31,7 +31,7 @@ async function curl(url: string, allowed: boolean, resolve?: (host: string) => P
   proxies.push(await startProxy({ socket, allow, resolve }))
   const proxy = { socket, socat: realpathSync(Bun.which("socat")!) }
   const command = `curl -s -m 5 --noproxy "" ${flags} -w ' %{http_code}' ${url}`
-  const child = Bun.spawn(bwrapArgs({ clone: copy, proxy, command }), { stdout: "pipe" })
+  const child = Bun.spawn(bwrapArgs({ clones: [copy], proxy, command }), { stdout: "pipe" })
   return (await new Response(child.stdout).text()).trim()
 }
 
@@ -84,7 +84,7 @@ test.each(["", "--proxytunnel"])("giving up while the user is asked withdraws th
   proxies.push(await startProxy({ socket, allow }))
   const proxy = { socket, socat: realpathSync(Bun.which("socat")!) }
   const command = `curl -s -m 1 ${flags} http://example.test/`
-  await Bun.spawn(bwrapArgs({ clone: copy, proxy, command })).exited
+  await Bun.spawn(bwrapArgs({ clones: [copy], proxy, command })).exited
   await Bun.sleep(300)
   expect(withdrawn).toBe(true)
 })

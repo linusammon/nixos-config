@@ -41,7 +41,7 @@ afterAll(() => {
 })
 
 function sandbox(grants: string[] = [], folder?: string) {
-  const box = fileSandbox({ clone: folder ? undefined : repo, folder, cwd: folder ?? repo.work, grants: () => grants.map((path) => ({ path })), bwrap: "bwrap", tools })
+  const box = fileSandbox({ clones: () => (folder ? [] : [repo]), folder, cwd: folder ?? repo.work, grants: () => grants.map((path) => ({ path })), bwrap: "bwrap", tools })
   const run = (script: string, args: string[], input?: string, cwd?: string) => {
     const result = Bun.spawnSync(box.wrap(["sh", "-c", script, "sh", ...args], cwd), {
       stdin: input === undefined ? "ignore" : Buffer.from(input),

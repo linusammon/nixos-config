@@ -127,7 +127,7 @@ function reviewed() {
   chmodSync(path.join(bin, "tuicr"), 0o755)
   const round = (script: string) => {
     const command = `${script} && ${bundleBranch}`
-    const bundle = Bun.spawnSync(bwrapArgs({ clone: project, command, env: identity }))
+    const bundle = Bun.spawnSync(bwrapArgs({ clones: [project], command, env: identity }))
     writeFileSync(path.join(project.host, "agent.bundle"), bundle.stdout)
     const before = process.env.PATH
     process.env.PATH = `${bin}:${before}`
@@ -188,7 +188,7 @@ test("an agent's branch is created from what the repository has, also on top of 
     round("git checkout -q one && git branch -q -D two && git checkout -q -b two/copy")
     expect(inOrigin("rev-parse", "two/copy")).toBe(inOrigin("rev-parse", "one"))
     const detached = `git checkout -q --detach && ${bundleBranch}`
-    const refused = Bun.spawnSync(bwrapArgs({ clone: project, command: detached, env: identity }))
+    const refused = Bun.spawnSync(bwrapArgs({ clones: [project], command: detached, env: identity }))
     expect(refused.stderr.toString()).toContain("HEAD is detached")
   } finally {
     approve.mockRestore()
@@ -202,9 +202,9 @@ test("a worktree's commits are applied to the user's branch, one review at a tim
   const second = cloneAt(prepare(origin, { owner: process.pid }))!
   expect(second.slot).toBe(2)
   const script = `echo a > a && git add a && git commit -qm a && ${bundleBranch}`
-  const bundle = Bun.spawnSync(bwrapArgs({ clone: second, command: script, env: identity }))
+  const bundle = Bun.spawnSync(bwrapArgs({ clones: [second], command: script, env: identity }))
   writeFileSync(path.join(second.host, "agent.bundle"), bundle.stdout)
-  const head = Bun.spawnSync(bwrapArgs({ clone: second, command: "git rev-parse HEAD" })).stdout.toString().trim()
+  const head = Bun.spawnSync(bwrapArgs({ clones: [second], command: "git rev-parse HEAD" })).stdout.toString().trim()
   const bin = mkdtempSync("/tmp/opencode/tool-")
   writeFileSync(path.join(bin, "tuicr"), "#!/usr/bin/env bash\n")
   chmodSync(path.join(bin, "tuicr"), 0o755)

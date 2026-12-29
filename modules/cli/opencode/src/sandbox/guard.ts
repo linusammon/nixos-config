@@ -49,12 +49,12 @@ export function instructionLink(directory: string, project: string): string | un
   }
 }
 
-export function scan(directory: string, limit = 20000, origin?: string) {
+export function scan(directory: string, limit = 20000, origins: string[] = []) {
   const files: string[] = []
   const sockets: string[] = []
   const unreadable: string[] = []
   const folders = [directory]
-  const hidden = [clonesRoot(), ...(origin ? [origin] : [])].map((item) => realPath(item))
+  const hidden = [clonesRoot(), ...origins].map((item) => realPath(item))
   const env = (name: string) => /^\.env(\..+)?$/.test(name) && name !== ".env.example"
   let seen = 0
   for (const current of folders) {
@@ -79,15 +79,25 @@ export function scan(directory: string, limit = 20000, origin?: string) {
   return { files, sockets, unreadable, complete: true }
 }
 
-export type View = { work: string; origin?: string; readOnly?: boolean; temporary?: string }
+export type View = {
+  work: string
+  origin?: string
+  readOnly?: boolean
+  temporary?: string
+  added?: string[]
+  originals?: string[]
+}
 
 export function decide(write: boolean, target: string, clone: View, grants: Grant[]): Decision {
   const real = realPath(target)
   const work = realPath(clone.work)
   if (clone.origin && contains(clone.origin, real)) return "deny"
   if (clone.temporary && contains(realPath(clone.temporary), real)) return "allow"
-  if (contains(work, real))
-    return write && (clone.readOnly || path.relative(work, real).split(path.sep).includes(".git")) ? "deny" : "allow"
+  const inGit = (folder: string) => path.relative(folder, real).split(path.sep).includes(".git")
+  if (contains(work, real)) return write && (clone.readOnly || inGit(work)) ? "deny" : "allow"
+  const added = clone.added?.map((folder) => realPath(folder)).find((folder) => contains(folder, real))
+  if (added) return write && inGit(added) ? "deny" : "allow"
+  if (clone.originals?.some((original) => contains(original, real))) return "deny"
   if (write || contains(realPath(clonesRoot()), real)) return "deny"
   if (contains("/nix/store", real) || grants.some((grant) => contains(grant.path, real))) return "allow"
   return grantable(real) ? "ask" : "deny"

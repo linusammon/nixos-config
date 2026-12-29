@@ -9,6 +9,7 @@ import type { Grant } from "./bwrap.ts"
 import { createGrants } from "./grants.ts"
 import { credentialFolders, decide, grantable, instructionLink, leavesProject, realPath, scan } from "./guard.ts"
 import { answered, type Prompts } from "./prompts.ts"
+import type { Repos } from "./repos.ts"
 import type { Workspace } from "./workspace.ts"
 
 const expand = (file: string) => file.replace(/^~(?=\/|$)/, os.homedir())
@@ -16,9 +17,19 @@ const expand = (file: string) => file.replace(/^~(?=\/|$)/, os.homedir())
 type Evaluate = Parameters<Parameters<Context["permission"]["hook"]>[1]>[0]
 type Call = { tool: string; sessionID: string; id: string }
 
-export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace) {
+export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace, repos: Repos) {
   const { cwd, clone, project, view, usable, unusable } = workspace
   const grants = createGrants()
+  const viewFor = (root: string) => {
+    const added = repos.of(root)
+    return { ...view, added: added.map((item) => item.work), originals: added.map((item) => item.origin) }
+  }
+  const originals = (root: string) => [
+    ...(clone ? [clone.origin] : []),
+    ...viewFor(root).originals.filter((original) => !contains(project, original)),
+  ]
+  const projectOf = (root: string, target: string) =>
+    [project, ...viewFor(root).added].find((folder) => contains(folder, target)) ?? project
   const data = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local/share"), "opencode")
   const shells = path.join(data, "shell", ctx.location.project.id)
   const outputs = [path.join(data, "tool-output"), shells]
@@ -58,7 +69,7 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
   const ask = (sessionID: string, callID: string | undefined, grant: Grant, reason?: string) =>
     Effect.gen(function* () {
       const whole = callID && inScript(sessionID, callID) ? " (once = this whole script)" : ""
-      const found = scan(grant.path, undefined, clone?.origin)
+      const found = scan(grant.path, undefined, originals(prompts.rootOf(sessionID)))
       const list = (title: string, items: string[]) =>
         items.length ? `${title}: ${items.slice(0, 20).join(", ")}${items.length > 20 ? ` and ${items.length - 20} more` : ""}` : undefined
       const holds = credentialFolders().some(
@@ -102,12 +113,13 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
         const listed = event.action === "external_directory"
         const target = path.resolve(cwd, listed ? resource.replace(/\/\*$/, "") : resource)
         if (!write && inOutputs(target) && (listed || (yield* isOwn(event.sessionID, target)))) continue
+        const within = projectOf(root, target)
         const link =
           event.action === "read"
-            ? (instructionLink(path.dirname(target), project) ??
-              instructionLink(path.dirname(realPath(target)), project))
+            ? (instructionLink(path.dirname(target), within) ??
+              instructionLink(path.dirname(realPath(target)), within))
             : undefined
-        if (link || leavesProject(target, project)) {
+        if (link || leavesProject(target, within)) {
           event.effect = "deny"
           event.message = link
             ? `${link} links out of the project and would be loaded as instructions; remove it first`
@@ -119,7 +131,7 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
         let existing = target
         if (event.action === "read") while (!existsSync(existing)) existing = path.dirname(existing)
         for (const item of new Set([existing, target])) {
-          const decision = decide(write, item, view, grants.forCalls(root, callID))
+          const decision = decide(write, item, viewFor(root), grants.forCalls(root, callID))
           if (decision === "allow") continue
           const grant: Grant = { path: realPath(item) }
           const reason = item === target ? undefined : `${target} does not exist, and names like it are shown`
@@ -138,13 +150,13 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
       if (!input.path) return
       const root = prompts.rootOf(event.sessionID)
       const target = path.resolve(cwd, expand(input.path))
-      if (clone && contains(realPath(target), clone.origin))
+      if (originals(root).some((original) => contains(realPath(target), original)))
         return yield* new Tool.Error({ message: `${target} contains the original repository; search below it` })
       if (contains(realPath(target), realPath(clonesRoot())))
         return yield* new Tool.Error({ message: `${target} contains the sandbox's clones; search below it` })
-      const link = leavesProject(target, project)
+      const link = leavesProject(target, projectOf(root, target))
       if (link) return yield* new Tool.Error({ message: `${target} is a link out of the project; use ${realPath(target)}` })
-      const decision = decide(false, target, view, grants.forCalls(root, event.id))
+      const decision = decide(false, target, viewFor(root), grants.forCalls(root, event.id))
       if (decision !== "allow" && !(yield* isOwn(event.sessionID, target))) {
         const grant: Grant = { path: realPath(target) }
         if (decision === "deny" || !(yield* ask(event.sessionID, event.id, grant)))
@@ -174,8 +186,9 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
         const { path: asked, reason } = input as Grant & { reason: string }
         const target = realPath(path.resolve(cwd, asked))
         if (!usable) return { content: unusable }
-        if (contains(project, target)) return { content: `${target} is in the project; no access is needed or given.` }
-        if ((clone && contains(clone.origin, target)) || !grantable(target)) return { content: `${target} can never be granted.` }
+        const root = yield* prompts.findRoot(context.sessionID)
+        if (contains(projectOf(root, target), target)) return { content: `${target} is in the project; no access is needed or given.` }
+        if (originals(root).some((original) => contains(original, target)) || !grantable(target)) return { content: `${target} can never be granted.` }
         const found = statSync(target, { throwIfNoEntry: false })
         if (!found?.isFile() && !found?.isDirectory()) return { content: `${target} is not an existing file or directory.` }
         const allowed = yield* ask(context.sessionID, undefined, { path: target }, reason)

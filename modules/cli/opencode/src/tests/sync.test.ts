@@ -23,7 +23,7 @@ test("a snapshot holds uncommitted and new files, not ignored ones, and leaves t
   snapshot(project)
 
   const command = `git fetch -q origin ${snapshotRef} && git diff --name-only FETCH_HEAD~ FETCH_HEAD && git show FETCH_HEAD:tracked`
-  const seen = Bun.spawnSync(bwrapArgs({ clone: project, command }))
+  const seen = Bun.spawnSync(bwrapArgs({ clones: [project], command }))
   expect(seen.stdout.toString()).toBe("new\ntracked\nchanged\n")
   expect(git("-C", origin, "status", "--porcelain")).toBe(status)
   expect(git("-C", origin, "for-each-ref", "refs/opencode")).toBe("")
