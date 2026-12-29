@@ -98,6 +98,14 @@ export function createRepos(prompts: Prompts, workspace: Workspace) {
     renameSync(fresh, record(root))
   }
 
+  function enclosing(folder: string) {
+    try {
+      return topLevel(folder)
+    } catch {
+      return undefined
+    }
+  }
+
   const empty = (target: string) =>
     Boolean(statSync(target, { throwIfNoEntry: false })?.isDirectory()) && readdirSync(target).length === 0
 
@@ -178,7 +186,11 @@ export function createRepos(prompts: Prompts, workspace: Workspace) {
         const known = of(root).find((item) => item.origin === target)
         if (known) return { content: `${target} is added already, at ${known.work}.` }
 
-        const title = fresh ? "Create a repository and allow changes to it" : "Allow changes to a clone of"
+        let title = "Allow changes to a clone of"
+        if (fresh) {
+          const around = enclosing(path.dirname(target))
+          title = `Create a repository${around ? ` inside the one at ${around}` : ""} and allow changes to it`
+        }
         const answer = yield* prompts.prompt(context.sessionID, `${title}: ${target}`, reason, false)
         if (!answered(answer)) return { content: "The user denied it." }
         const meanwhile = of(root).find((item) => item.origin === target)
@@ -186,6 +198,9 @@ export function createRepos(prompts: Prompts, workspace: Workspace) {
         let created = false
         try {
           if (fresh) {
+            if (realPath(target) !== target) throw new Error(`${target} has become a link`)
+            const changed = refusal(target)
+            if (changed) throw new Error(changed)
             create(target)
             created = true
           }

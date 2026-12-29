@@ -343,3 +343,20 @@ test("file tools write an added clone, but not its Git folder or the original", 
   expect(writes(path.join(other.origin, "new"))).toBe(false)
   expect(existsSync(path.join(other.origin, "new"))).toBe(false)
 })
+
+test("creating inside a repository says so, and a path that became a link is left", async () => {
+  const plugin = await load()
+  const around = realpathSync(repository())
+  plugin.answers.push("deny")
+  await plugin.addRepo({ path: `${around}/inner`, reason: "test", create: true })
+  expect(plugin.asked.at(-1)).toContain(`inside the one at ${around}`)
+  const target = `${around}-new`
+  const elsewhere = mkdtempSync("/tmp/opencode/elsewhere-")
+  plugin.answers.push("pending", "session")
+  const done = plugin.addRepo({ path: target, reason: "test", create: true })
+  await Bun.sleep(100)
+  symlinkSync(elsewhere, target)
+  expect((await done).content).toContain("has become a link")
+  expect(existsSync(path.join(elsewhere, ".git"))).toBe(false)
+  await plugin.close()
+})
