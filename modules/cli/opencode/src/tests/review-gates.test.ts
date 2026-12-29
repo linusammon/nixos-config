@@ -198,3 +198,67 @@ test("a branch checked out in another worktree is not moved", () => {
   expect(() => apply(directory, "main", approved, head)).toThrow("another worktree")
   expect(git("-C", directory, "rev-parse", "main")).toBe(approved)
 })
+
+function applying(prepare: (directory: string) => void, change: (directory: string) => void) {
+  const directory = repository()
+  prepare(directory)
+  writeFileSync(path.join(directory, "kept"), "kept")
+  const base = commit(directory, "base")
+  git("-C", directory, "checkout", "-q", "-b", "next")
+  change(directory)
+  git("-C", directory, "add", "-f", "-A")
+  git("-C", directory, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "next")
+  const head = git("-C", directory, "rev-parse", "HEAD")
+  git("-C", directory, "checkout", "-q", "main")
+  return { directory, base, head }
+}
+
+test("an ignored file is not replaced, also where a folder is to be", () => {
+  for (const [ignored, added] of [["local", "local"], ["local", "local/inside"], ["local/mine", "local"]]) {
+    const { directory, base, head } = applying(
+      (directory) => writeFileSync(path.join(directory, ".gitignore"), "local\n"),
+      (directory) => {
+        mkdirSync(path.dirname(path.join(directory, added!)), { recursive: true })
+        writeFileSync(path.join(directory, added!), "theirs")
+      },
+    )
+    rmSync(path.join(directory, "local"), { recursive: true, force: true })
+    mkdirSync(path.dirname(path.join(directory, ignored!)), { recursive: true })
+    writeFileSync(path.join(directory, ignored!), "mine")
+    expect(() => apply(directory, "main", base, head)).toThrow("would be replaced")
+    expect(readFileSync(path.join(directory, ignored!), "utf8")).toBe("mine")
+    expect(git("-C", directory, "rev-parse", "main")).toBe(base)
+  }
+})
+
+test("a commit made after the comparison is not lost", () => {
+  const { directory, base, head } = applying(() => {}, (directory) => writeFileSync(path.join(directory, "a"), "a"))
+  const newer = commit(directory, "newer", "--allow-empty")
+  expect(() => apply(directory, "main", base, head)).toThrow()
+  expect(git("-C", directory, "rev-parse", "main")).toBe(newer)
+})
+
+test("applying keeps local changes, or changes nothing", () => {
+  const { directory, base, head } = applying(
+    () => {},
+    (directory) => writeFileSync(path.join(directory, "a"), "a"),
+  )
+  writeFileSync(path.join(directory, "kept"), "edited")
+  apply(directory, "main", base, head)
+  expect(git("-C", directory, "status", "--porcelain")).toBe("M kept")
+  expect(readFileSync(path.join(directory, "a"), "utf8")).toBe("a")
+
+  const second = applying(() => {}, (directory) => writeFileSync(path.join(directory, "kept"), "theirs"))
+  writeFileSync(path.join(second.directory, "kept"), "edited")
+  expect(() => apply(second.directory, "main", second.base, second.head)).toThrow()
+  expect(git("-C", second.directory, "rev-parse", "main")).toBe(second.base)
+  expect(readFileSync(path.join(second.directory, "kept"), "utf8")).toBe("edited")
+})
+
+test("changes to .lfsconfig are refused", () => {
+  const { directory, base, head } = applying(
+    () => {},
+    (directory) => writeFileSync(path.join(directory, ".lfsconfig"), "[lfs]\n\turl = http://example.test\n"),
+  )
+  expect(refusal(directory, base, head)).toContain(".lfsconfig")
+})

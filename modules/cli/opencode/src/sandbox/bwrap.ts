@@ -108,7 +108,8 @@ function cloneFlags(clone: Clone) {
 
 // A read-only mount does not stop a connection, so sockets are covered unless granted.
 function folderFlags(folder: string, granted: string[]) {
-  const sockets = scan(folder).sockets.filter((socket) => !granted.some((item) => contains(item, socket)))
+  // All of it, however large: a socket that was not found could be connected to.
+  const sockets = scan(folder, Infinity).sockets.filter((socket) => !granted.some((item) => contains(item, socket)))
   return ["--ro-bind", folder, folder, ...sockets.flatMap((socket) => ["--ro-bind", "/dev/null", socket])]
 }
 

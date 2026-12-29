@@ -1,4 +1,7 @@
-import { git, gitRaw, printableName } from "../shared/clone.ts"
+import { spawnSync } from "node:child_process"
+import { lstatSync } from "node:fs"
+import path from "node:path"
+import { git, gitRaw, printableName, topLevel } from "../shared/clone.ts"
 
 export const everySubmodule = "--ignore-submodules=none"
 
@@ -51,9 +54,46 @@ export function refusal(repository: string, base: string, head: string, approved
   if (replaced.some((commit) => git("-C", repository, "for-each-ref", "--contains", commit, "refs/remotes")))
     return "Commits that are already pushed were rewritten. Run `git fetch origin`, rebase and add new commits."
   if (git("-C", repository, "rev-list", "--merges", `${fork}..${head}`)) return "Merge commits are not allowed; rebase."
+  // git-lfs, run by the host when applying, takes the server it sends to from this file.
+  const lfs = changedFiles(repository, base, head).filter((file) => file === ".lfsconfig")
+  if (lfs.length) return "Changes to .lfsconfig are not applied, as it names a server for the host; leave it to the user."
   const files = hidden(repository, fork, head)
   if (files.length)
     return `Commits touch files the final diff does not show, so squash them away: ${files.map(printableName).join(", ")}`
+}
+
+function inTheWay(repository: string, base: string, head: string) {
+  const changed = (filter: string) =>
+    paths(gitRaw("-C", repository, "diff", everySubmodule, "--no-renames", `--diff-filter=${filter}`, "--name-only", "-z", base, head))
+  const removed = new Set(changed("D"))
+  const top = topLevel(repository)
+  const isFolder = (file: string) => lstatSync(path.join(top, file), { throwIfNoEntry: false })?.isDirectory()
+  return changed("A").flatMap((file) => {
+    const parts = file.split("/")
+    for (let length = 1; length < parts.length; length++) {
+      const above = parts.slice(0, length).join("/")
+      if (isFolder(above) === false) return removed.has(above) ? [] : [above]
+    }
+    if (isFolder(file) === undefined) return []
+    if (!isFolder(file)) return [file]
+    return paths(gitRaw("-C", top, "--literal-pathspecs", "ls-files", "--others", "-z", "--", file))
+  })
+}
+
+// Not `reset --keep`, which moves whatever the branch has become by then.
+function checkOut(repository: string, branch: string, base: string, head: string) {
+  const lost = inTheWay(repository, base, head)
+  if (lost.length) throw new Error(`Untracked files would be replaced: ${lost.map(printableName).join(", ")}`)
+  const move = (from: string, to: string) =>
+    git("-C", repository, "update-ref", "-m", "review: apply", `refs/heads/${branch}`, to, from)
+  move(base, head)
+  try {
+    spawnSync("git", ["-C", repository, "update-index", "-q", "--refresh"])
+    git("-C", repository, "read-tree", "-m", "-u", base, head)
+  } catch (error) {
+    move(head, base)
+    throw error
+  }
 }
 
 export function apply(repository: string, branch: string, base: string, head: string) {
@@ -61,7 +101,7 @@ export function apply(repository: string, branch: string, base: string, head: st
   if (!base) return void git("-C", repository, "update-ref", `refs/heads/${branch}`, head, "")
   const staged = ["diff", "--cached", "--name-only", "--ita-visible-in-index", everySubmodule]
   if (gitRaw("-C", repository, ...staged)) throw new Error("There are staged changes")
-  if (git("-C", repository, "symbolic-ref", "--short", "HEAD") === branch) git("-C", repository, "reset", "-q", "--keep", head)
+  if (git("-C", repository, "symbolic-ref", "--short", "HEAD") === branch) checkOut(repository, branch, base, head)
   else {
     if (lines(git("-C", repository, "worktree", "list", "--porcelain")).includes(`branch refs/heads/${branch}`))
       throw new Error(`${branch} is checked out in another worktree`)
