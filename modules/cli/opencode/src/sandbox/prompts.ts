@@ -1,7 +1,7 @@
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect } from "effect"
 
-const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ")
+const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}]|[^\P{Z} ]/gu, "\ufffd")
 
 export const answered = (answer: unknown) =>
   answer === "once" ? "this once" : answer === "session" ? "for this session" : undefined
