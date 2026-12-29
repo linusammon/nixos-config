@@ -5,5 +5,6 @@ if [[ -z ${OPENCODE_SANDBOX-} || -z ${OPENCODE_SANDBOX_FILTER-} ]]; then
 fi
 eval "args=($OPENCODE_SANDBOX)"
 args[2]=$PWD
-# bwrap reads the system call filter from descriptor 3.
-exec "${args[@]}" "$2" 3<"$OPENCODE_SANDBOX_FILTER"
+# bwrap reads the system call filter from descriptor 3. It stays in the sandbox as a process whose environment commands
+# can read, so it gets none, which is what `-c` does.
+exec -c "${args[@]}" "$2" 3<"$OPENCODE_SANDBOX_FILTER"

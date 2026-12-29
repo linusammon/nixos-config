@@ -25,7 +25,8 @@ afterAll(() => {
 })
 
 async function sandboxed(command: string, options: Partial<Parameters<typeof bwrapArgs>[0]> = {}) {
-  const child = Bun.spawn(bwrapArgs({ clones: [copy], command, ...options }), { stdout: "pipe", stderr: "pipe" })
+  // `env` is given, as Bun otherwise passes on what it was started with.
+  const child = Bun.spawn(bwrapArgs({ clones: [copy], command, ...options }), { env: process.env, stdout: "pipe", stderr: "pipe" })
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
@@ -72,6 +73,7 @@ describe("host escapes", () => {
   test("host environment does not leak", async () => {
     process.env.ESCAPE_TOKEN = "hunter2"
     expect((await sandboxed("env")).out).not.toContain("hunter2")
+    expect((await sandboxed("cat /proc/[0-9]*/environ")).out).not.toContain("hunter2")
   })
 
   test("/run and /mnt are hidden", async () => {
@@ -184,6 +186,16 @@ test("the shell replaces only the working directory", () => {
     env: { ...process.env, OPENCODE_SANDBOX: settings, OPENCODE_SANDBOX_FILTER: filterFile() },
   })
   expect(result.stdout.toString()).toBe(`${project}\nfound`)
+})
+
+test("the shell starts bwrap with an empty environment", () => {
+  const settings = shellArguments({ clones: [copy] }).map(quote).join(" ")
+  const result = Bun.spawnSync([path.join(import.meta.dirname, "../sandbox/sandbox-shell"), "-c", "cat /proc/[0-9]*/environ"], {
+    cwd: project,
+    env: { ...process.env, ESCAPE_TOKEN: "hunter2", OPENCODE_SANDBOX: settings, OPENCODE_SANDBOX_FILTER: filterFile() },
+  })
+  expect(result.exitCode).toBe(0)
+  expect(result.stdout.toString()).not.toContain("hunter2")
 })
 
 test("sockets in a shown folder are not reached, also ones made later", async () => {

@@ -220,8 +220,9 @@ const started = `\
 [[ $status == *'"exit-code"'* ]] || exit 70
 exit $code`
 
-// bwrap reads the system call filter from descriptor 3.
-const open = 'exec "$@" 3<"$0"'
+// bwrap reads the system call filter from descriptor 3. It stays in the sandbox as a process whose environment commands
+// can read, so it gets none, which is what `-c` does.
+const open = 'exec -c "$@" 3<"$0"'
 
 export function shellArguments(options: Options) {
   const [bwrap, ...flags] = bwrapFlags(options)
