@@ -192,12 +192,15 @@ in
       lens.enable = false;
     };
 
-    roslyn.binary = {
-      path = "Microsoft.CodeAnalysis.LanguageServer";
-      arguments = [
-        "--stdio"
-        "--autoLoadProjects"
-      ];
+    roslyn = {
+      binary = {
+        path = "Microsoft.CodeAnalysis.LanguageServer";
+        arguments = [
+          "--stdio"
+          "--autoLoadProjects"
+        ];
+      };
+      settings."projects.dotnet_enable_file_based_programs" = false;
     };
   };
 
