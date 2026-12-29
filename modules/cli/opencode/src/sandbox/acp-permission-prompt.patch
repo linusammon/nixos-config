@@ -20,14 +20,13 @@ index 9dfcf97..8d3f545 100644
    if (outcome === "cancel") return cancel(input.client, input.form)
    return input.client.session.form
      .reply({ sessionID: input.form.sessionID, formID: input.form.id, answer: outcome })
-@@ -232,3 +234,41 @@ function customKey(field: SelectField) {
+@@ -232,3 +234,40 @@ function customKey(field: SelectField) {
  }
  
  export * as ACPElicitation from "./elicitation"
 +
 +const PermissionKinds = { deny: "reject_once", once: "allow_once", session: "allow_always" } as const
 +
-+ */
 +export function permissionOptions(form: AskedForm) {
 +  if (form.metadata?.kind !== QuestionKind || form.metadata.prompt !== "permission" || form.fields.length !== 1)
 +    return undefined
