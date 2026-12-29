@@ -36,7 +36,7 @@ test("a host, on the command that connected to it", async () => {
       },
     })
   })
-  expect(text(await plugin.after("shell", "one"))).toContain("allowed network: host.invalid this once")
+  expect(text(await plugin.after("shell", "one"))).toContain("allowed network: host.invalid:443 this once")
   await plugin.close()
 })
 

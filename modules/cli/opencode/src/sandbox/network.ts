@@ -38,12 +38,13 @@ export function createNetwork(prompts: Prompts) {
   const openProxy = (sessionID: string, callID: string) =>
     Effect.gen(function* () {
       const context = yield* Effect.context<never>()
-      const allow = (host: string, _port: number, signal: AbortSignal) => {
-        const key = `${callID} ${host}`
+      const allow = (host: string, port: number, signal: AbortSignal) => {
+        const address = `${host}:${port}`
+        const key = `${callID} ${address}`
         let question = asking.get(key)
         if (!question) {
           const stop = new AbortController()
-          const answer = Effect.runPromiseWith(context)(askHost(sessionID, callID, host), { signal: stop.signal })
+          const answer = Effect.runPromiseWith(context)(askHost(sessionID, callID, address), { signal: stop.signal })
             .catch(() => false)
             .finally(() => asking.delete(key))
           asking.set(key, (question = { answer, stop, waiting: 0 }))
