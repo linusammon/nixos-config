@@ -193,3 +193,16 @@ test("the whole of an MCP tool's arguments is shown", async () => {
   expect(plugin.forms.at(-1).fields[0].description).toContain("end")
   await plugin.close()
 })
+
+test.each(["opencode_list_mcp_resources", "opencode.read_mcp_resource", "opencode_list_mcp_events"])(
+  "%s asks first",
+  async (name) => {
+    const plugin = await load()
+    await expect(plugin.before(name, { server: "docs" })).rejects.toThrow("denied")
+    plugin.answers.push("once")
+    await plugin.before(name, { server: "docs" })
+    expect(plugin.forms.at(-1).fields[0].description).toContain("docs")
+    expect(plugin.asked.length).toBe(2)
+    await plugin.close()
+  },
+)

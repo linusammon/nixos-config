@@ -155,6 +155,7 @@ export default {
           const input = (event.input ?? {}) as { path?: string; patchText?: string }
           if (isBlocked(event.tool))
             return yield* new Tool.Error({ message: `The sandbox does not allow ${event.tool}` })
+          if (yield* outside.denied(event)) return yield* new Tool.Error({ message: `The user denied ${event.tool}` })
           const touches = ["shell", "read", "edit", "write", "patch", "grep", "glob"].includes(event.tool)
           if (touches && !usable) return yield* new Tool.Error({ message: unusable })
           files.started(event)
