@@ -46,6 +46,13 @@ export function removed(repository: string, base: string, head: string) {
   return changedFiles(repository, base, head).filter((file) => !shown.has(file))
 }
 
+function resolved(repository: string, commit: string, file: string) {
+  const args = ["-C", repository, "cat-file", "--batch", "--follow-symlinks"]
+  const result = spawnSync("git", args, { input: `${commit}:${file}\n`, encoding: "utf8" })
+  if (result.status !== 0) throw new Error(`git cat-file: ${result.stderr || result.error}`)
+  return result.stdout.replaceAll(commit, "")
+}
+
 export function refusal(repository: string, base: string, head: string, approved: string[] = []) {
   const fork = git("-C", repository, "merge-base", base, head)
   const replaced = lines(git("-C", repository, "rev-list", `${head}..${base}`))
@@ -54,9 +61,12 @@ export function refusal(repository: string, base: string, head: string, approved
   if (replaced.some((commit) => git("-C", repository, "for-each-ref", "--contains", commit, "refs/remotes")))
     return "Commits that are already pushed were rewritten. Run `git fetch origin`, rebase and add new commits."
   if (git("-C", repository, "rev-list", "--merges", `${fork}..${head}`)) return "Merge commits are not allowed; rebase."
-  // git-lfs, run by the host when applying, takes the server it sends to from this file.
-  const lfs = changedFiles(repository, base, head).filter((file) => file === ".lfsconfig")
-  if (lfs.length) return "Changes to .lfsconfig are not applied, as it names a server for the host; leave it to the user."
+  // `.gitattributes` picks which of the host's filters run when applying, and git-lfs, one of them, takes the server it
+  // sends to from `.lfsconfig`, also through a link.
+  if (changedFiles(repository, base, head).some((file) => path.basename(file) === ".gitattributes"))
+    return "Changes to .gitattributes are not applied, as it picks programs the host runs; leave it to the user."
+  if (resolved(repository, base, ".lfsconfig") !== resolved(repository, head, ".lfsconfig"))
+    return "Changes to .lfsconfig are not applied, as it names a server for the host; leave it to the user."
   const files = hidden(repository, fork, head)
   if (files.length)
     return `Commits touch files the final diff does not show, so squash them away: ${files.map(printableName).join(", ")}`

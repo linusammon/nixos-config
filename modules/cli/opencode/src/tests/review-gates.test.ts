@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { apply, changedFiles, hidden, refusal, removed, special } from "../review/gates.ts"
 import { openTool } from "../review/tuicr.ts"
@@ -261,4 +261,28 @@ test("changes to .lfsconfig are refused", () => {
     (directory) => writeFileSync(path.join(directory, ".lfsconfig"), "[lfs]\n\turl = http://example.test\n"),
   )
   expect(refusal(directory, base, head)).toContain(".lfsconfig")
+})
+
+test("changes to .gitattributes, or behind a linked .lfsconfig, are refused", () => {
+  const attributes = applying(
+    () => {},
+    (directory) => {
+      mkdirSync(path.join(directory, "sub"))
+      writeFileSync(path.join(directory, "sub/.gitattributes"), "* filter=lfs\n")
+    },
+  )
+  expect(refusal(attributes.directory, attributes.base, attributes.head)).toContain(".gitattributes")
+  const linked = applying(
+    (directory) => {
+      writeFileSync(path.join(directory, "target"), "old")
+      symlinkSync("target", path.join(directory, ".lfsconfig"))
+    },
+    (directory) => writeFileSync(path.join(directory, "target"), "new"),
+  )
+  expect(refusal(linked.directory, linked.base, linked.head)).toContain(".lfsconfig")
+  const untouched = applying(
+    (directory) => writeFileSync(path.join(directory, ".lfsconfig"), "kept"),
+    (directory) => writeFileSync(path.join(directory, "a"), "a"),
+  )
+  expect(refusal(untouched.directory, untouched.base, untouched.head)).toBeUndefined()
 })
