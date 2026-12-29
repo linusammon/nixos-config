@@ -51,7 +51,6 @@ export function instructionLink(directory: string, project: string): string | un
 
 export function scan(directory: string, limit = 20000, origins: string[] = []) {
   const files: string[] = []
-  const sockets: string[] = []
   const unreadable: string[] = []
   const folders = [directory]
   const hidden = [clonesRoot(), ...origins].map((item) => realPath(item))
@@ -64,19 +63,17 @@ export function scan(directory: string, limit = 20000, origins: string[] = []) {
       entries = readdirSync(current, { withFileTypes: true })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOTDIR") unreadable.push(current)
-      else if (lstatSync(current).isSocket()) sockets.push(current)
       else if (env(path.basename(current))) files.push(current)
       continue
     }
     for (const entry of entries) {
       const file = path.join(current, entry.name)
       if (entry.isDirectory()) folders.push(file)
-      else if (entry.isSocket()) sockets.push(file)
       else if (env(entry.name)) files.push(file)
     }
-    if ((seen += entries.length) > limit) return { files, sockets, unreadable, complete: false }
+    if ((seen += entries.length) > limit) return { files, unreadable, complete: false }
   }
-  return { files, sockets, unreadable, complete: true }
+  return { files, unreadable, complete: true }
 }
 
 export type View = {

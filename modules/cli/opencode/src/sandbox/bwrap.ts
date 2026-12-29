@@ -4,7 +4,8 @@ import os from "node:os"
 import path from "node:path"
 import { bundlePath, clonesRoot, contains, type Clone } from "../shared/clone.ts"
 import { hostFiles } from "../shared/host.ts"
-import { realPath, scan } from "./guard.ts"
+import { realPath } from "./guard.ts"
+import { overlay, unshowable } from "./overlay.ts"
 import { filterFile } from "./seccomp.ts"
 
 export type Grant = { path: string }
@@ -21,6 +22,7 @@ export type Options = {
 
 const system = [
   "/nix/store",
+  // Builds run outside the sandbox and can reach the internet unasked. Accepted, as tools come from Nix.
   "/nix/var/nix/daemon-socket",
   "/run/current-system",
   "/bin",
@@ -76,10 +78,10 @@ function bwrapFlags({ folder, clones = [], grants = [], temporary, env = {}, bwr
     "--tmpfs", "/tmp",
     "--tmpfs", home,
     ...system.flatMap(readOnly),
-    ...granted.flatMap((item) => ["--ro-bind", item, item]),
+    ...granted.flatMap((item) => shown(item, bwrap)),
     ...hidden.flatMap((folder) => ["--tmpfs", folder]),
     ...(temporary ? ["--bind", temporary, temporary] : []),
-    ...(folder ? folderFlags(folder, granted) : []),
+    ...(folder ? folderFlags(folder, bwrap) : []),
     ...clones.flatMap(cloneFlags),
     ...(proxy ? ["--ro-bind", proxy.socket, proxySocket] : []),
   ]
@@ -106,11 +108,17 @@ function cloneFlags(clone: Clone) {
   ]
 }
 
-// A read-only mount does not stop a connection, so sockets are covered unless granted.
-function folderFlags(folder: string, granted: string[]) {
-  // All of it, however large: a socket that was not found could be connected to.
-  const sockets = scan(folder, Infinity).sockets.filter((socket) => !granted.some((item) => contains(item, socket)))
-  return ["--ro-bind", folder, folder, ...sockets.flatMap((socket) => ["--ro-bind", "/dev/null", socket])]
+// Never a socket itself, and a folder only if it can be overlaid, as a plain mount would let sockets in it be reached.
+function shown(item: string, bwrap: string) {
+  const found = statSync(item, { throwIfNoEntry: false })
+  if (found?.isFile()) return ["--ro-bind", item, item]
+  return found?.isDirectory() && !unshowable(item, bwrap) ? overlay(item) : []
+}
+
+function folderFlags(folder: string, bwrap: string) {
+  const problem = unshowable(folder, bwrap)
+  if (problem) throw new Error(`Sandbox: ${problem}`)
+  return overlay(folder)
 }
 
 function instructionFiles(folder: string) {

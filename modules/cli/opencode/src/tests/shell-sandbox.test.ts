@@ -186,20 +186,29 @@ test("the shell replaces only the working directory", () => {
   expect(result.stdout.toString()).toBe(`${project}\nfound`)
 })
 
-test("sockets in a plain folder are not reached unless granted", async () => {
-  const folder = mkdtempSync("/tmp/opencode/plain-")
+test("sockets in a shown folder are not reached, also ones made later", async () => {
+  const folder = mkdtempSync("/tmp/opencode/plain:with,signs-")
   mkdirSync(path.join(folder, "sub"))
-  const socket = path.join(folder, "sub/live.sock")
-  const server = Bun.listen({ unix: socket, socket: { open: (client) => void (client.write("reached"), client.end()), data() {} } })
-  const run = async (grants: Array<{ path: string }>) => {
-    const command = `socat -u UNIX-CONNECT:${socket} - 2>/dev/null; echo done`
-    const child = Bun.spawn(bwrapArgs({ folder, grants, command }), { stdout: "pipe" })
-    return new Response(child.stdout).text()
-  }
+  writeFileSync(path.join(folder, "sub/file"), "read\n")
+  const early = path.join(folder, "sub/early.sock")
+  const late = path.join(folder, "sub/late.sock")
+  const listen = (unix: string) =>
+    Bun.listen({ unix, socket: { open: (client) => void (client.write("reached"), client.end()), data() {} } })
+  const servers = [listen(early)]
+  const connect = [early, late].map((socket) => `socat -u UNIX-CONNECT:${socket} - 2>/dev/null`).join("; ")
+  const command = `sleep 1; cat ${folder}/sub/file; ${connect}; touch ${folder}/new 2>/dev/null || echo refused`
   try {
-    expect(await run([])).toBe("done\n")
-    expect(await run([{ path: folder }])).toBe("reacheddone\n")
+    for (const options of [{ folder }, { clones: [copy], grants: [{ path: folder }] }]) {
+      const child = Bun.spawn(bwrapArgs({ ...options, command }), { stdout: "pipe" })
+      await Bun.sleep(300)
+      servers.push(listen(late))
+      expect(await new Response(child.stdout).text()).toBe("read\nrefused\n")
+      servers.pop()!.stop(true)
+      rmSync(late, { force: true })
+    }
+    const single = Bun.spawnSync(bwrapArgs({ clones: [copy], grants: [{ path: early }], command: `ls ${early} || echo gone` }))
+    expect(single.stdout.toString()).toBe("gone\n")
   } finally {
-    server.stop(true)
+    for (const server of servers) server.stop(true)
   }
 })

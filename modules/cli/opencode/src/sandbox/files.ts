@@ -7,6 +7,7 @@ import path from "node:path"
 import { clonesRoot, contains } from "../shared/clone.ts"
 import type { Grant } from "./bwrap.ts"
 import { createGrants } from "./grants.ts"
+import { unshowable } from "./overlay.ts"
 import { credentialFolders, decide, grantable, instructionLink, leavesProject, realPath, scan } from "./guard.ts"
 import { answered, type Prompts } from "./prompts.ts"
 import type { Repos } from "./repos.ts"
@@ -66,6 +67,11 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
   // every `read`, and a `grep` of one file, by the folder it asks about.
   const fileCalls = new Map<string, string>()
 
+  const cannotShow = (target: string) =>
+    statSync(target, { throwIfNoEntry: false })?.isDirectory()
+      ? unshowable(target, process.env.OPENCODE_SANDBOX_BWRAP)
+      : undefined
+
   const ask = (sessionID: string, callID: string | undefined, grant: Grant, reason?: string) =>
     Effect.gen(function* () {
       const whole = callID && inScript(sessionID, callID) ? " (once = this whole script)" : ""
@@ -79,7 +85,6 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
         holds ? "Contains OpenCode's credentials" : undefined,
         reason,
         list("Contains", found.files),
-        list("Sockets, which connect to running programs", found.sockets),
         list("Could not look into", found.unreadable),
         found.complete ? undefined : "Too large to look through completely",
       ]
@@ -134,6 +139,12 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
           const decision = decide(write, item, viewFor(root), grants.forCalls(root, callID))
           if (decision === "allow") continue
           const grant: Grant = { path: realPath(item) }
+          const problem = decision === "ask" ? cannotShow(grant.path) : undefined
+          if (problem) {
+            event.effect = "deny"
+            event.message = problem
+            return
+          }
           const reason = item === target ? undefined : `${target} does not exist, and names like it are shown`
           if (decision === "deny" || !(yield* ask(event.sessionID, callID, grant, reason))) {
             event.effect = "deny"
@@ -159,6 +170,8 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
       const decision = decide(false, target, viewFor(root), grants.forCalls(root, event.id))
       if (decision !== "allow" && !(yield* isOwn(event.sessionID, target))) {
         const grant: Grant = { path: realPath(target) }
+        const problem = decision === "ask" ? cannotShow(grant.path) : undefined
+        if (problem) return yield* new Tool.Error({ message: problem })
         if (decision === "deny" || !(yield* ask(event.sessionID, event.id, grant)))
           return yield* new Tool.Error({ message: `The sandbox does not allow read access to ${grant.path}` })
       }
@@ -191,6 +204,8 @@ export function createFiles(ctx: Context, prompts: Prompts, workspace: Workspace
         if (originals(root).some((original) => contains(original, target)) || !grantable(target)) return { content: `${target} can never be granted.` }
         const found = statSync(target, { throwIfNoEntry: false })
         if (!found?.isFile() && !found?.isDirectory()) return { content: `${target} is not an existing file or directory.` }
+        const problem = cannotShow(target)
+        if (problem) return { content: `${problem}. Ask for a folder below it.` }
         const allowed = yield* ask(context.sessionID, undefined, { path: target }, reason)
         if (!allowed) return { content: "The user denied access." }
         const limit = allowed === "this once" ? " It covers your next call that uses it." : ""
