@@ -88,9 +88,13 @@ in
   }
   {
     context = "Editor && VimControl && !VimWaiting && !menu";
-    bindings = paneNav // resize // leader // {
-      "space W" = "workspace::Save";
-    };
+    bindings =
+      paneNav
+      // resize
+      // leader
+      // {
+        "space W" = "workspace::Save";
+      };
   }
   {
     context = "CommitEditor > Editor";
@@ -229,9 +233,12 @@ in
   }
   {
     context = "AcpThread > Editor";
-    bindings = paneNav // rightDockResize // {
-      "ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
-    };
+    bindings =
+      paneNav
+      // rightDockResize
+      // {
+        "ctrl-l" = "multi_workspace::FocusWorkspaceSidebar";
+      };
   }
   {
     context = "AcpThread > Editor && vim_mode == helix_normal";
