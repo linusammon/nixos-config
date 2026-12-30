@@ -222,7 +222,7 @@ index a2c7c3f..28ee923 100644
          let terminal = self.term.lock_unfair();
          last_non_empty_lines(&terminal, n)
 diff --git a/crates/terminal_view/src/terminal_view.rs b/crates/terminal_view/src/terminal_view.rs
-index 4ba3d75..bfd8ab1 100644
+index 4ba3d75..f61f2e0 100644
 --- a/crates/terminal_view/src/terminal_view.rs
 +++ b/crates/terminal_view/src/terminal_view.rs
 @@ -5,11 +5,13 @@ mod terminal_path_like_target;
@@ -230,10 +230,9 @@ index 4ba3d75..bfd8ab1 100644
  
  use editor::{
 -    Editor, EditorSettings, actions::SelectAll, blink_manager::BlinkManager,
--    ui_scrollbar_settings_from_raw,
 +    Editor, EditorSettings, HighlightKey, SelectionEffects, actions::SelectAll,
 +    blink_manager::BlinkManager,
-+    scroll::Autoscroll, ui_scrollbar_settings_from_raw,
+     ui_scrollbar_settings_from_raw,
  };
  use gpui::{
      Action, AnyElement, App, ClipboardEntry, Corners, DismissEvent, Entity, EventEmitter,
@@ -346,7 +345,7 @@ index 4ba3d75..bfd8ab1 100644
          self.clear_bell(cx);
          self.pause_cursor_blinking(window, cx);
  
-@@ -1435,6 +1480,342 @@ impl TerminalView {
+@@ -1435,6 +1480,351 @@ impl TerminalView {
      }
  }
  
@@ -659,12 +658,21 @@ index 4ba3d75..bfd8ab1 100644
 +        };
 +        let cursor = self.terminal_cursor;
 +        editor.update(cx, |editor, cx| {
-+            editor.change_selections(
-+                SelectionEffects::scroll(Autoscroll::fit()),
-+                window,
-+                cx,
-+                |selections| selections.select_ranges([cursor..cursor]),
-+            );
++            editor.change_selections(SelectionEffects::no_scroll(), window, cx, |selections| {
++                selections.select_ranges([cursor..cursor])
++            });
++
++            // Pin the last row to the bottom like a terminal, as programs that redraw
++            // their output would otherwise leave the view scrolled past the content.
++            let Some(visible_lines) = editor.visible_line_count() else {
++                return;
++            };
++            let total_rows = f64::from(editor.buffer().read(cx).snapshot(cx).max_point().row + 1);
++            let top = (total_rows - visible_lines.floor())
++                .max(0.)
++                .min(f64::from(cursor.row));
++            let left = editor.scroll_position(cx).x;
++            editor.set_scroll_position(gpui::point(left, top), window, cx);
 +        });
 +    }
 +
@@ -689,7 +697,7 @@ index 4ba3d75..bfd8ab1 100644
  impl Render for TerminalView {
      fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
          // TODO: this should be moved out of render
-@@ -1455,6 +1836,13 @@ impl Render for TerminalView {
+@@ -1455,6 +1845,13 @@ impl Render for TerminalView {
          let terminal_view_handle = cx.entity();
  
          let focused = self.focus_handle.is_focused(window);
@@ -703,7 +711,7 @@ index 4ba3d75..bfd8ab1 100644
          let content_mode = self.content_mode(window, cx);
          let content_corner_radii = self.content_background_corner_radii(&content_mode, cx);
  
-@@ -1526,6 +1914,7 @@ impl Render for TerminalView {
+@@ -1526,6 +1923,7 @@ impl Render for TerminalView {
                      .child(
                          div()
                              .size_full()
@@ -711,7 +719,7 @@ index 4ba3d75..bfd8ab1 100644
                              .pt(self.content_top_padding)
                              .bg(cx.theme().colors().terminal_background)
                              .rounded_tl(content_corner_radii.top_left)
-@@ -1543,7 +1932,21 @@ impl Render for TerminalView {
+@@ -1543,7 +1941,21 @@ impl Render for TerminalView {
                                  self.mode.clone(),
                              )),
                      )
@@ -734,7 +742,7 @@ index 4ba3d75..bfd8ab1 100644
                          let colors = cx.theme().colors();
                          div.custom_scrollbars(
                              Scrollbars::for_settings::<TerminalScrollbarSettingsWrapper>()
-@@ -1556,7 +1959,8 @@ impl Render for TerminalView {
+@@ -1556,7 +1968,8 @@ impl Render for TerminalView {
                              window,
                              cx,
                          )
