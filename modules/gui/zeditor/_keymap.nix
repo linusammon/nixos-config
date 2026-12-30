@@ -189,10 +189,8 @@ in
       "h" = "git_panel::CollapseSelectedEntry";
       "l" = "git_panel::ExpandSelectedEntry";
       "enter" = "menu::Confirm";
-      "g shift-o" = "git::ToggleStaged";
-      "g u" = "git::StageFile";
-      "g shift-u" = "git::UnstageFile";
-      "g shift-r" = [
+      "g s" = "git::ToggleStaged";
+      "g r" = [
         "git::RestoreFile"
         { skip_prompt = false; }
       ];
