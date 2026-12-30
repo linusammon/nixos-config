@@ -94,6 +94,14 @@ in
       // leader
       // {
         "space W" = "workspace::Save";
+        "-" = [
+          "workspace::SendKeystrokes"
+          "]"
+        ];
+        "_" = [
+          "workspace::SendKeystrokes"
+          "["
+        ];
       };
   }
   {
