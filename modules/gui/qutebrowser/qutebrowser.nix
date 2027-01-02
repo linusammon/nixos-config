@@ -21,14 +21,12 @@ in
   });
 
   modules.nixos.gui.qutebrowser =
-    { pkgs, lib, ... }:
+    { pkgs, ... }:
     let
       pkg = qutebrowserPkg pkgs;
     in
     {
       environment.systemPackages = [ pkg ];
-
-      custom.keybinds."Mod+Shift+B".spawn = lib.getExe pkg;
 
       custom.persist.user.directories = [
         ".config/qutebrowser"

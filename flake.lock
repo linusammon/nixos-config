@@ -298,26 +298,6 @@
         "type": "github"
       }
     },
-    "monique": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797449399,
-        "narHash": "sha256-EyI0EIIEg3xKjmP+QNBwwgsZGcXDioNafrPzFzAtrL0=",
-        "owner": "torvaldz",
-        "repo": "monique",
-        "rev": "3a5f01df7ac865a09c46cbb7e1d7cef85614b39c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "torvaldz",
-        "repo": "monique",
-        "type": "github"
-      }
-    },
     "nix-citizen": {
       "inputs": {
         "flake-compat": "flake-compat_2",
@@ -597,6 +577,26 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
       }
     },
+    "pollen": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798885674,
+        "narHash": "sha256-mQ3mJ8BTL7FSSdpScc0aOeI+0Cak+gt0m3ymDsBd++M=",
+        "owner": "noctalia-dev",
+        "repo": "pollen",
+        "rev": "7c02757395621e0f7a5813e07d2488d9f39b3c96",
+        "type": "github"
+      },
+      "original": {
+        "owner": "noctalia-dev",
+        "repo": "pollen",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "cordial": "cordial",
@@ -604,7 +604,6 @@
         "disko": "disko",
         "freesmlauncher": "freesmlauncher",
         "impermanence": "impermanence",
-        "monique": "monique",
         "nix-citizen": "nix-citizen",
         "nix-index-database": "nix-index-database",
         "nix-secrets": "nix-secrets",
@@ -613,6 +612,7 @@
         "nixcord": "nixcord",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs_2",
+        "pollen": "pollen",
         "tuicr": "tuicr"
       }
     },

@@ -14,13 +14,11 @@ in
   });
 
   modules.nixos.gui.kitty =
-    { pkgs, lib, ... }:
+    { pkgs, ... }:
     let
       pkg = kittyPkg pkgs;
     in
     {
       environment.systemPackages = [ pkg ];
-
-      custom.keybinds."Mod+Return".spawn = lib.getExe pkg;
     };
 }

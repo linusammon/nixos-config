@@ -22,8 +22,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    monique = {
-      url = "github:torvaldz/monique";
+    pollen = {
+      url = "github:noctalia-dev/pollen";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

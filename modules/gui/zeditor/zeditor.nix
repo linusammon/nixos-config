@@ -44,7 +44,7 @@ in
   });
 
   modules.nixos.gui.zeditor =
-    { pkgs, lib, ... }:
+    { pkgs, ... }:
     let
       pkg = zeditorPkg pkgs;
 
@@ -64,8 +64,6 @@ in
         pkg
         prettier-project
       ];
-
-      custom.keybinds."Mod+Shift+E".spawn = lib.getExe pkg;
 
       custom.persist.user.directories = [
         ".cache/zed"
